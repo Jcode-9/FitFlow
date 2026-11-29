@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import Svg, { Path } from 'react-native-svg';
 import { Action, Card, EmptyState, Heading, Page, SectionTitle } from '@/components/ui/primitives';
 import { MonthCalendar, MonthSnapshot, MuscleWorkloadCard } from '@/components/progress/monthly';
 import { palette as c } from '@/constants/app-theme';
@@ -50,7 +51,7 @@ export default function ProgressHistoryScreen() {
     <Card style={{ gap: 14 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Poprzedni miesiąc" accessibilityState={{ disabled: !canGoPrevious }} disabled={!canGoPrevious} onPress={() => shiftMonth(-1)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised, opacity: canGoPrevious ? 1 : 0.4 }}><Text style={{ color: c.text, fontSize: 22 }}>‹</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Wybierz miesiąc i rok. ${monthName}`} accessibilityState={{ expanded: showMonthPicker }} onPress={() => { setPickerYear(month.year); setShowMonthPicker((visible) => !visible); }} style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}><Text accessibilityRole="header" style={{ color: c.text, fontSize: 18, fontWeight: '800', textTransform: 'capitalize' }}>{monthName} r.</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Wybierz miesiąc i rok. ${monthName}`} accessibilityState={{ expanded: showMonthPicker }} onPress={() => { setPickerYear(month.year); setShowMonthPicker((visible) => !visible); }} style={{ flex: 1, minWidth: 0, minHeight: 44, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8 }}><Text accessibilityRole="header" numberOfLines={1} style={{ color: c.text, fontSize: 16, fontWeight: '800', textTransform: 'capitalize', flexShrink: 1 }}>{monthName} r.</Text><View style={{ width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: c.surfaceRaised }}><Svg width={18} height={18} viewBox="0 0 18 18" accessible={false}><Path d={showMonthPicker ? 'M4 11l5-5 5 5' : 'M4 7l5 5 5-5'} fill="none" stroke={c.accent} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" /></Svg></View></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Następny miesiąc" accessibilityState={{ disabled: !canGoNext }} disabled={!canGoNext} onPress={() => shiftMonth(1)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised, opacity: canGoNext ? 1 : 0.4 }}><Text style={{ color: c.text, fontSize: 22 }}>›</Text></Pressable>
       </View>
       {showMonthPicker ? <View style={{ gap: 10, padding: 12, borderRadius: 14, backgroundColor: c.surfaceRaised }}>
