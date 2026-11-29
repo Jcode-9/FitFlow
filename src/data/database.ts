@@ -12,6 +12,8 @@ export type TemplateExercise = { id?: number; name: string; position: number; en
 export type WorkoutTemplate = { id: number; name: string; exercises: TemplateExercise[] };
 export type MuscleWorkload = { key: MuscleKey; name: string; set_equivalents: number };
 export type MonthProgress = { workout_count: number; set_count: number; total_volume: number; workout_days: Record<string, number>; muscles: MuscleWorkload[] };
+export type MeasurementArea = 'chest' | 'biceps' | 'forearm' | 'waist' | 'glutes' | 'thigh' | 'calf';
+export type BodyMeasurement = { area: MeasurementArea; value_cm: number; measured_at: string };
 
 export async function listWorkouts(db: SQLiteDatabase) {
   return db.getAllAsync<WorkoutSummary>(`SELECT w.id, w.name, w.performed_at, w.note, COUNT(DISTINCT we.id) AS exercise_count, COUNT(s.id) AS set_count, COALESCE(SUM(s.weight * s.reps), 0) AS total_volume FROM workouts w LEFT JOIN workout_exercises we ON we.workout_id = w.id LEFT JOIN sets s ON s.workout_exercise_id = we.id GROUP BY w.id ORDER BY w.created_at DESC, w.id DESC`);
@@ -25,6 +27,18 @@ export async function getMonthProgress(db: SQLiteDatabase, year: number, month: 
     db.getAllAsync<MuscleWorkload>(`WITH monthly_sets AS (SELECT we.exercise_id,COUNT(s.id) AS set_count FROM workouts w JOIN workout_exercises we ON we.workout_id=w.id JOIN sets s ON s.workout_exercise_id=we.id WHERE w.performed_at>=? AND w.performed_at<? GROUP BY we.exercise_id) SELECT m.key,m.name,COALESCE(SUM(CASE WHEN ms.set_count IS NULL THEN 0 WHEN em.role='primary' THEN ms.set_count ELSE ms.set_count*0.5 END),0) AS set_equivalents FROM muscle_groups m LEFT JOIN exercise_muscles em ON em.muscle_id=m.id LEFT JOIN monthly_sets ms ON ms.exercise_id=em.exercise_id GROUP BY m.id,m.key,m.name ORDER BY m.id`, start, nextMonth),
   ]);
   return { workout_count: summary?.workout_count ?? 0, set_count: summary?.set_count ?? 0, total_volume: summary?.total_volume ?? 0, workout_days: Object.fromEntries(days.map(({ date, count }) => [date, count])), muscles };
+}
+export async function getLatestBodyMeasurements(db: SQLiteDatabase): Promise<BodyMeasurement[]> {
+  return db.getAllAsync<BodyMeasurement>(`SELECT area, value_cm, measured_at FROM body_measurements m WHERE id=(SELECT latest.id FROM body_measurements latest WHERE latest.area=m.area ORDER BY measured_at DESC,id DESC LIMIT 1)`);
+}
+export async function saveBodyMeasurements(db: SQLiteDatabase, measurements: { area: MeasurementArea; value_cm: number }[]) {
+  if (!measurements.length) return;
+  const measuredAt = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    for (const measurement of measurements) {
+      await db.runAsync('INSERT INTO body_measurements (area,value_cm,measured_at) VALUES (?,?,?)', measurement.area, measurement.value_cm, measuredAt);
+    }
+  });
 }
 export async function getEarliestWorkoutMonth(db: SQLiteDatabase): Promise<string | null> {
   const result = await db.getFirstAsync<{ month: string | null }>(`SELECT MIN(substr(performed_at,1,7)) AS month FROM workouts`);

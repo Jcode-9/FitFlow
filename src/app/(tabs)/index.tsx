@@ -26,6 +26,9 @@ export default function JournalScreen() {
   return <Page><Heading eyebrow="FitFlow · dziennik" title="Twój trening." subtitle="Zapisuj swoje serie. Postępy zostają z Tobą, także offline." />
     <Action label="＋  Zapisz trening" onPress={() => router.push('/workout/new')} />
     <Action label="Szablony treningów" secondary onPress={() => router.push('/templates')} />
+    <Pressable accessibilityRole="button" accessibilityLabel="Otwórz pomiary obwodów ciała" onPress={() => router.push('/measurements')}>
+      <Card style={{ paddingVertical: 14 }}><View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}><View style={{ flex: 1, gap: 2 }}><Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>Pomiary</Text><Text style={{ color: c.muted, fontSize: 12 }}>Zapisuj obwody ciała</Text></View><Text style={{ color: c.accent, fontSize: 24, fontWeight: '700' }}>›</Text></View></Card>
+    </Pressable>
     {error ? <EmptyState title="Wystąpił problem" body={error} /> : latest ? <WorkoutCard workout={latest} featured /> : <EmptyState title="Pierwszy trening czeka" body="Dodaj ćwiczenia, serie, ciężar i powtórzenia. Wszystko zapisze się na tym urządzeniu." />}
     {older.length > 0 ? <View style={{ gap: 12 }}><SectionTitle title="Wcześniejsze treningi" />{older.map((workout) => <WorkoutCard key={workout.id} workout={workout} />)}</View> : null}
   </Page>;

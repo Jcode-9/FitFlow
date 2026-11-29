@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import { palette as c } from '@/constants/app-theme';
 import type { MonthProgress, MuscleWorkload } from '@/data/database';
+import { MuscleBodyMap } from './muscle-body-map';
 
 const weekdays = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'Sb', 'Nd'];
 const weekdayNames = ['poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota', 'niedziela'];
@@ -46,19 +47,11 @@ function Metric({ value, label }: { value: string; label: string }) {
 }
 
 export function MuscleWorkloadCard({ muscles }: { muscles: MuscleWorkload[] }) {
-  const ordered = [...muscles].sort((a, b) => b.set_equivalents - a.set_equivalents || a.name.localeCompare(b.name, 'pl-PL'));
-  const maximum = Math.max(1, ...ordered.map((item) => item.set_equivalents));
-  if (!ordered.some((item) => item.set_equivalents > 0)) return <Text style={{ color: c.muted }}>Brak ćwiczeń z przypisanymi mięśniami w tym miesiącu.</Text>;
+  const activeMuscles = muscles.filter((item) => item.set_equivalents > 0);
+  if (!activeMuscles.length) return <Text style={{ color: c.muted }}>Brak ćwiczeń z przypisanymi mięśniami w tym miesiącu.</Text>;
   return <View style={{ gap: 12 }}>
+    <MuscleBodyMap muscles={muscles} />
+    <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Jaśniejszy kolor oznacza więcej serii mięśniowych w tym miesiącu.</Text>
     <Text style={{ color: c.muted, fontSize: 12 }}>Mięsień główny: 1 seria · pomocniczy: 0,5 serii</Text>
-    {ordered.map((muscle) => <MuscleRow key={muscle.key} muscle={muscle} maximum={maximum} />)}
-  </View>;
-}
-
-function MuscleRow({ muscle, maximum }: { muscle: MuscleWorkload; maximum: number }) {
-  const value = muscle.set_equivalents.toLocaleString('pl-PL', { maximumFractionDigits: 1 });
-  return <View accessible accessibilityLabel={`${muscle.name}: ${value} serii mięśniowych`} style={{ gap: 5 }}>
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}><Text style={{ color: c.text, fontSize: 13, flex: 1 }}>{muscle.name}</Text><Text style={{ color: muscle.set_equivalents ? c.accent : c.muted, fontSize: 13, fontWeight: '700' }}>{value}</Text></View>
-    <View style={{ height: 7, backgroundColor: c.surfaceRaised, borderRadius: 5, overflow: 'hidden' }}><View style={{ width: `${muscle.set_equivalents / maximum * 100}%`, height: '100%', backgroundColor: muscle.set_equivalents ? c.accent : 'transparent', borderRadius: 5 }} /></View>
   </View>;
 }

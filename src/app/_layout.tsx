@@ -68,6 +68,19 @@ async function migrateDatabase(db: SQLiteDatabase) {
       await db.execAsync('PRAGMA foreign_keys = ON;');
     }
   }
+  const afterMuscleCatalog = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  if ((afterMuscleCatalog?.user_version ?? 0) < 4) {
+    await db.execAsync(`
+      CREATE TABLE body_measurements (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        area TEXT NOT NULL CHECK(area IN ('chest','biceps','forearm','waist','glutes','thigh','calf')),
+        value_cm REAL NOT NULL CHECK(value_cm > 0),
+        measured_at TEXT NOT NULL
+      );
+      CREATE INDEX body_measurements_latest_idx ON body_measurements(area, measured_at DESC, id DESC);
+      PRAGMA user_version = 4;
+    `);
+  }
 }
 
 export default function RootLayout() {
@@ -83,6 +96,7 @@ export default function RootLayout() {
             <Stack.Screen name="workout/[id]" options={{ headerShown: true, title: 'Szczegóły treningu' }} />
             <Stack.Screen name="templates" options={{ headerShown: true, title: 'Szablony treningów' }} />
             <Stack.Screen name="template-edit" options={{ headerShown: true, title: 'Edytuj szablon' }} />
+            <Stack.Screen name="measurements" options={{ headerShown: true, title: 'Pomiary' }} />
           </Stack>
         </ThemeProvider>
       </SQLiteProvider>
