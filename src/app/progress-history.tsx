@@ -5,7 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Action, Card, EmptyState, Heading, Page, SectionTitle } from '@/components/ui/primitives';
 import { MonthCalendar, MonthSnapshot, MuscleWorkloadCard } from '@/components/progress/monthly';
 import { palette as c } from '@/constants/app-theme';
-import { getEarliestWorkoutMonth, getMonthProgress, getWorkoutsForDate, type MonthProgress, type WorkoutSummary } from '@/data/database';
+import { getMonthProgress, getWorkoutsForDate, type MonthProgress, type WorkoutSummary } from '@/data/database';
 
 type Month = { year: number; month: number };
 const currentMonth = (): Month => { const date = new Date(); return { year: date.getFullYear(), month: date.getMonth() + 1 }; };
@@ -16,23 +16,15 @@ const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFor
 const formatDate = (date: string) => new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${date}T12:00:00`));
 
 export default function ProgressHistoryScreen() {
-  const db = useSQLiteContext(); const [month, setMonth] = useState<Month>(currentMonth); const [earliestMonth, setEarliestMonth] = useState<Month>(currentMonth); const [hasHistory, setHasHistory] = useState(false);
+  const db = useSQLiteContext(); const [month, setMonth] = useState<Month>(currentMonth);
   const [monthResult, setMonthResult] = useState<{ key: string; data: MonthProgress } | null>(null); const [failedMonth, setFailedMonth] = useState<string | null>(null); const [selectedDate, setSelectedDate] = useState<string | null>(null); const [dayWorkouts, setDayWorkouts] = useState<WorkoutSummary[]>([]); const [showMonthPicker, setShowMonthPicker] = useState(false); const [pickerYear, setPickerYear] = useState(month.year);
-  const latestOrdinal = monthOrdinal(currentMonth()); const earliestOrdinal = hasHistory ? Math.min(monthOrdinal(earliestMonth), latestOrdinal) : latestOrdinal; const activeOrdinal = monthOrdinal(month); const monthKey = `${month.year}-${String(month.month).padStart(2, '0')}`;
+  const latestOrdinal = monthOrdinal(currentMonth()); const earliestOrdinal = monthOrdinal({ year: 1900, month: 1 }); const activeOrdinal = monthOrdinal(month); const monthKey = `${month.year}-${String(month.month).padStart(2, '0')}`;
   const progress = monthResult?.key === monthKey ? monthResult.data : null; const loadingError = failedMonth === monthKey;
   const canGoPrevious = activeOrdinal > earliestOrdinal; const canGoNext = activeOrdinal < latestOrdinal;
   const monthName = monthLabel(month);
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    getEarliestWorkoutMonth(db).then((first) => {
-      if (!active) return;
-      setHasHistory(Boolean(first));
-      if (first) {
-        const [year, monthNumber] = first.split('-').map(Number);
-        setEarliestMonth({ year, month: monthNumber });
-      } else setEarliestMonth(currentMonth());
-    }).catch(() => active && setFailedMonth(monthKey));
     getMonthProgress(db, month.year, month.month).then((result) => { if (active) { setMonthResult({ key: monthKey, data: result }); setFailedMonth(null); } }).catch(() => active && setFailedMonth(monthKey));
     return () => { active = false; };
   }, [db, month.year, month.month, monthKey]));
@@ -46,7 +38,7 @@ export default function ProgressHistoryScreen() {
 
   const changeMonth = (next: Month) => { setMonth(next); setSelectedDate(null); setShowMonthPicker(false); };
   const shiftMonth = (amount: number) => changeMonth(monthFromOrdinal(activeOrdinal + amount));
-  const chooseYear = (amount: number) => setPickerYear((value) => Math.min(currentMonth().year, Math.max(earliestMonth.year, value + amount)));
+  const chooseYear = (amount: number) => setPickerYear((value) => Math.min(currentMonth().year, Math.max(1900, value + amount)));
   const selectMonth = (monthNumber: number) => {
     const candidate = { year: pickerYear, month: monthNumber }; const ordinal = monthOrdinal(candidate);
     if (ordinal >= earliestOrdinal && ordinal <= latestOrdinal) changeMonth(candidate);
@@ -58,11 +50,11 @@ export default function ProgressHistoryScreen() {
     <Card style={{ gap: 14 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Poprzedni miesiąc" accessibilityState={{ disabled: !canGoPrevious }} disabled={!canGoPrevious} onPress={() => shiftMonth(-1)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised, opacity: canGoPrevious ? 1 : 0.4 }}><Text style={{ color: c.text, fontSize: 22 }}>‹</Text></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Wybierz miesiąc i rok. ${monthName}`} accessibilityState={{ expanded: showMonthPicker }} onPress={() => { setPickerYear(month.year); setShowMonthPicker((visible) => !visible); }} style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}><Text accessibilityRole="header" style={{ color: c.text, fontSize: 18, fontWeight: '800', textTransform: 'capitalize' }}>{monthName}⌄</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Wybierz miesiąc i rok. ${monthName}`} accessibilityState={{ expanded: showMonthPicker }} onPress={() => { setPickerYear(month.year); setShowMonthPicker((visible) => !visible); }} style={{ flex: 1, minHeight: 44, justifyContent: 'center', alignItems: 'center' }}><Text accessibilityRole="header" style={{ color: c.text, fontSize: 18, fontWeight: '800', textTransform: 'capitalize' }}>{monthName} r.</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Następny miesiąc" accessibilityState={{ disabled: !canGoNext }} disabled={!canGoNext} onPress={() => shiftMonth(1)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised, opacity: canGoNext ? 1 : 0.4 }}><Text style={{ color: c.text, fontSize: 22 }}>›</Text></Pressable>
       </View>
       {showMonthPicker ? <View style={{ gap: 10, padding: 12, borderRadius: 14, backgroundColor: c.surfaceRaised }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Pressable accessibilityRole="button" accessibilityLabel="Poprzedni rok" disabled={pickerYear <= earliestMonth.year} onPress={() => chooseYear(-1)} style={{ minWidth: 44, minHeight: 40, alignItems: 'center', justifyContent: 'center', opacity: pickerYear <= earliestMonth.year ? 0.4 : 1 }}><Text style={{ color: c.text, fontSize: 20 }}>‹</Text></Pressable><Text accessibilityRole="header" style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>{pickerYear}</Text><Pressable accessibilityRole="button" accessibilityLabel="Następny rok" disabled={pickerYear >= currentMonth().year} onPress={() => chooseYear(1)} style={{ minWidth: 44, minHeight: 40, alignItems: 'center', justifyContent: 'center', opacity: pickerYear >= currentMonth().year ? 0.4 : 1 }}><Text style={{ color: c.text, fontSize: 20 }}>›</Text></Pressable></View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><Pressable accessibilityRole="button" accessibilityLabel="Poprzedni rok" disabled={pickerYear <= 1900} onPress={() => chooseYear(-1)} style={{ minWidth: 44, minHeight: 40, alignItems: 'center', justifyContent: 'center', opacity: pickerYear <= 1900 ? 0.4 : 1 }}><Text style={{ color: c.text, fontSize: 20 }}>‹</Text></Pressable><Text accessibilityRole="header" style={{ color: c.text, fontWeight: '800', fontSize: 16 }}>{pickerYear} r.</Text><Pressable accessibilityRole="button" accessibilityLabel="Następny rok" disabled={pickerYear >= currentMonth().year} onPress={() => chooseYear(1)} style={{ minWidth: 44, minHeight: 40, alignItems: 'center', justifyContent: 'center', opacity: pickerYear >= currentMonth().year ? 0.4 : 1 }}><Text style={{ color: c.text, fontSize: 20 }}>›</Text></Pressable></View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{monthNames.map((label, index) => {
           const monthNumber = index + 1; const ordinal = monthOrdinal({ year: pickerYear, month: monthNumber }); const enabled = ordinal >= earliestOrdinal && ordinal <= latestOrdinal; const selected = month.year === pickerYear && month.month === monthNumber;
           return <Pressable key={label} accessibilityRole="button" accessibilityLabel={`${label} ${pickerYear}`} accessibilityState={{ selected, disabled: !enabled }} disabled={!enabled} onPress={() => selectMonth(monthNumber)} style={{ width: '31.5%', minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: selected ? c.accent : c.surface, opacity: enabled ? 1 : 0.35 }}><Text style={{ color: selected ? c.background : c.text, fontSize: 12, fontWeight: '700', textTransform: 'capitalize' }}>{label}</Text></Pressable>;
