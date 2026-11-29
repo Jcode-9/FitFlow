@@ -317,5 +317,3 @@ export const bodyFront: AnatomicalPart[] = [
     },
   },
 ];
-
-\n
