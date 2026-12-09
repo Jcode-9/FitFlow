@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react';
+import { Fragment, useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import Svg, { Circle, Line, Polyline } from 'react-native-svg';
+import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { Card, EmptyState, Field, Heading, Page, SectionTitle } from '@/components/ui/primitives';
 import { MonthCalendar, MonthSnapshot, MuscleWorkloadCard } from '@/components/progress/monthly';
 import { palette as c } from '@/constants/app-theme';
@@ -37,7 +37,7 @@ export default function ProgressScreen() {
   }, [db]));
   useFocusEffect(useCallback(() => { let active = true; if (selected) db.getAllAsync<Point>(`SELECT w.id,w.performed_at,MAX(s.weight) AS best FROM workouts w JOIN workout_exercises we ON we.workout_id=w.id JOIN sets s ON s.workout_exercise_id=we.id WHERE we.exercise_id=? AND s.weight IS NOT NULL GROUP BY w.id ORDER BY w.performed_at,w.id`, selected).then((rows) => active && setPoints(rows)); else setPoints([]); return () => { active = false; }; }, [db, selected]));
 
-  const current = stats.find((item) => item.id === selected); const chartWidth = 300; const chartHeight = 160; const values = points.map((point) => point.best); const min = Math.min(...values, 0); const max = Math.max(...values, 1); const coords = points.map((point, index) => `${16 + (index / Math.max(points.length - 1, 1)) * 268},${chartHeight - 18 - ((point.best - min) / (max - min || 1)) * 118}`).join(' ');
+  const current = stats.find((item) => item.id === selected); const chartWidth = 300; const chartHeight = 170; const values = points.map((point) => point.best); const max = Math.max(...values, 1); const step = Math.max(1, Math.ceil(max / 20) * 5); const ceiling = step * 4; const y = (weight: number) => 144 - (weight / ceiling) * 120; const coords = points.map((point, index) => `${42 + (index / Math.max(points.length - 1, 1)) * 242},${y(point.best)}`).join(' ');
   const { year, month } = getCurrentMonth(); const heading = monthLabel(year, month);
 
   return <Page><Heading eyebrow="Analiza" title="Małe kroki. Siła." subtitle="Zobacz regularność treningów i rozkład pracy mięśni." />
@@ -65,7 +65,7 @@ export default function ProgressScreen() {
           {!library.some((item) => !isPinnedExercise(item.name) && normalized(item.name).includes(normalized(exerciseSearch.trim()))) ? <Text style={{ color: c.muted, fontSize: 12 }}>Nie znaleziono takiego ćwiczenia.</Text> : null}
         </ScrollView> : <Text style={{ color: c.muted, fontSize: 12 }}>Zacznij wpisywać nazwę ćwiczenia.</Text>}
       </View>
-      {current ? <Card><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><ExerciseVisual slug={library.find((item) => item.id === current.id)?.guide_slug} name={current.name} size={56} /><View style={{ flex: 1 }}><SectionTitle title={current.name} /></View></View><View accessibilityRole="image" accessibilityLabel={`Wykres ciężaru dla ${current.name}; ${points.length} treningów`}><Svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`}><Line x1="16" y1={chartHeight - 18} x2="284" y2={chartHeight - 18} stroke={c.border} strokeWidth="1" /><Line x1="16" y1="22" x2="284" y2="22" stroke={c.border} strokeWidth="1" /><Polyline points={coords} fill="none" stroke={c.accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />{points.map((point, index) => { const [cx, cy] = coords.split(' ')[index].split(','); return <Circle key={point.id} cx={cx} cy={cy} r="4" fill={c.accent} />; })}</Svg></View><Text style={{ color: c.muted }}>{points.length} treningów · najwyższy ciężar {current.best_load} kg · do {current.best_reps} powtórzeń</Text><Text style={{ color: c.muted, fontSize: 12 }}>Sam większy ciężar nie przesądza o postępie — uwzględnij też powtórzenia i jakość wykonania.</Text></Card> : <EmptyState title="Brak historii ciężaru" body="Wybierz ćwiczenie z zapisanym ciężarem albo zapisz jego pierwszą serię, aby zobaczyć wykres." />}
+      {current ? <Card><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><ExerciseVisual slug={library.find((item) => item.id === current.id)?.guide_slug} name={current.name} size={56} /><View style={{ flex: 1 }}><SectionTitle title={current.name} /></View></View><View accessibilityRole="image" accessibilityLabel={`Wykres ciężaru w kilogramach od 0 do ${ceiling} dla ${current.name}; ${points.length} treningów`}><Svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`}>{Array.from({ length: 5 }, (_, index) => { const weight = index * step; const position = y(weight); return <Fragment key={weight}><Line x1="42" y1={position} x2="284" y2={position} stroke={c.border} strokeWidth="1" /><SvgText x="36" y={position + 4} textAnchor="end" fill={c.muted} fontSize="10">{weight}</SvgText></Fragment>; })}<Polyline points={coords} fill="none" stroke={c.accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />{points.map((point, index) => { const [cx, cy] = coords.split(' ')[index].split(','); return <Circle key={point.id} cx={cx} cy={cy} r="4" fill={c.accent} />; })}</Svg></View><Text style={{ color: c.muted }}>{points.length} treningów · najwyższy ciężar {current.best_load} kg · do {current.best_reps} powtórzeń</Text><Text style={{ color: c.muted, fontSize: 12 }}>Sam większy ciężar nie przesądza o postępie — uwzględnij też powtórzenia i jakość wykonania.</Text></Card> : <EmptyState title="Brak historii ciężaru" body="Wybierz ćwiczenie z zapisanym ciężarem albo zapisz jego pierwszą serię, aby zobaczyć wykres." />}
     </>}
   </Page>;
 }
