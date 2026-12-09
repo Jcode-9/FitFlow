@@ -6,7 +6,7 @@ import { Action, Card, EmptyState, Heading, Page, SectionTitle } from '@/compone
 import { palette as c } from '@/constants/app-theme';
 import { getCachedSuggestions, getTrainingSignals, saveCachedSuggestions, type Suggestion, type TrainingSignal } from '@/data/coach';
 
-const endpoint = process.env.EXPO_PUBLIC_AI_API_URL?.replace(/\/$/, '');
+const endpoint = (process.env.EXPO_PUBLIC_AI_API_URL ?? 'https://fitflow-ai-demo.fitflow-ai-api.workers.dev').replace(/\/$/, '');
 const validSuggestions = (value: unknown): value is Suggestion[] => Array.isArray(value) && value.length > 0 && value.length <= 3 && value.every((item) =>
   item && typeof item.title === 'string' && typeof item.reason === 'string' && typeof item.action === 'string' &&
   item.title.length <= 80 && item.reason.length <= 350 && item.action.length <= 220);
