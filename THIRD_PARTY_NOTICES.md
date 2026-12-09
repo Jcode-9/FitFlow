@@ -25,3 +25,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Workout Guide exercise illustrations
+
+The exercise artwork in `assets/images/exercises/` comes from
+https://github.com/bryllim/workout-guide at commit
+`aac599224bb9780305239607ef98540b7e0ce389`.
+Copyright (c) 2026 Bryl Lim. Some original pose artwork comes from
+Everkinetic; see https://github.com/bryllim/workout-guide/blob/main/ATTRIBUTION.md
+for upstream attribution per illustration.
+
+The visual assets are licensed under Creative Commons Attribution-ShareAlike
+4.0 International: https://creativecommons.org/licenses/by-sa/4.0/ .
+FitFlow resized the source PNG frames and combined them into looping GIFs,
+and created static WebP previews from the first frame. These adaptations are
+distributed under the same CC BY-SA 4.0 license. The FitFlow application code
+is separately licensed as stated in `LICENSE`.

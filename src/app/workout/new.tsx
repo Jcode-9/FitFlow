@@ -7,9 +7,10 @@ import Sortable from 'react-native-sortables';
 import { Action, Card, EmptyState, Field, Heading, Page, SectionTitle } from '@/components/ui/primitives';
 import { palette as c } from '@/constants/app-theme';
 import { getExercises, getLastExerciseEntry, getWorkout, getWorkoutTemplate, listTemplates, saveWorkout, type EntryMode, type Exercise } from '@/data/database';
+import { ExerciseVisual } from '@/components/exercise-visual';
 
 type DraftSet = { weight: string; reps: string };
-type DraftExercise = { key: string; id?: number; name: string; mode: EntryMode; note: string; previousNote: string | null; previousWeights: (number | null)[]; sets: DraftSet[] };
+type DraftExercise = { key: string; id?: number; name: string; guide_slug?: string | null; mode: EntryMode; note: string; previousNote: string | null; previousWeights: (number | null)[]; sets: DraftSet[] };
 const newDraftKey = () => `draft-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const localDate = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 const defaultWorkoutName = (date: string) => `Trening siłowy - ${date.split('-').reverse().join('.')}`;
@@ -33,7 +34,7 @@ export default function WorkoutForm() {
       setDate(workout.performed_at); setName(workout.name); setNameEdited(workout.name !== defaultWorkoutName(workout.performed_at)); setNote(workout.note ?? '');
       const exercises = await Promise.all(workout.exercises.map(async (exercise) => {
         const previous = await getLastExerciseEntry(db, exercise.id, Number(id));
-        return { key: `exercise-${exercise.id}`, id: exercise.id, name: exercise.name, mode: exercise.entry_mode, note: exercise.note ?? '', previousNote: previous?.note ?? null, previousWeights: previous?.sets.map((set) => set.weight) ?? [], sets: exercise.sets.map((set) => ({ weight: set.weight === null ? '' : String(set.weight), reps: String(set.reps) })) };
+        return { key: `exercise-${exercise.id}`, id: exercise.id, name: exercise.name, guide_slug: exercise.guide_slug, mode: exercise.entry_mode, note: exercise.note ?? '', previousNote: previous?.note ?? null, previousWeights: previous?.sets.map((set) => set.weight) ?? [], sets: exercise.sets.map((set) => ({ weight: set.weight === null ? '' : String(set.weight), reps: String(set.reps) })) };
       }));
       if (active) setDrafts(exercises);
     }).catch(() => Alert.alert('Błąd', 'Nie udało się wczytać treningu.'));
@@ -43,7 +44,7 @@ export default function WorkoutForm() {
   const addExercise = async (exercise: Exercise) => {
     if (drafts.some((draft) => draft.id === exercise.id)) return;
     const previous = await getLastExerciseEntry(db, exercise.id, id ? Number(id) : undefined).catch(() => null);
-    setDrafts((current) => [...current, { key: `exercise-${exercise.id}`, id: exercise.id, name: exercise.name, mode: previous?.entry_mode ?? 'weight', note: '', previousNote: previous?.note ?? null, previousWeights: previous?.sets.map((set) => set.weight) ?? [], sets: blankSets() }]);
+    setDrafts((current) => [...current, { key: `exercise-${exercise.id}`, id: exercise.id, name: exercise.name, guide_slug: exercise.guide_slug, mode: previous?.entry_mode ?? 'weight', note: '', previousNote: previous?.note ?? null, previousWeights: previous?.sets.map((set) => set.weight) ?? [], sets: blankSets() }]);
     setSearch('');
   };
   const addCustom = () => {
@@ -62,7 +63,7 @@ export default function WorkoutForm() {
       if (!template) return;
       const next = await Promise.all(template.exercises.map(async (exercise) => {
         const previous = exercise.id ? await getLastExerciseEntry(db, exercise.id).catch(() => null) : null;
-        return { key: `template-${newDraftKey()}`, id: exercise.id, name: exercise.name, mode: exercise.entry_mode, note: '', previousNote: previous?.note ?? null, previousWeights: previous?.sets.map((set) => set.weight) ?? [], sets: blankSets(exercise.set_count) };
+        return { key: `template-${newDraftKey()}`, id: exercise.id, name: exercise.name, guide_slug: exercise.guide_slug, mode: exercise.entry_mode, note: '', previousNote: previous?.note ?? null, previousWeights: previous?.sets.map((set) => set.weight) ?? [], sets: blankSets(exercise.set_count) };
       }));
       setDrafts(next); setShowTemplates(false);
     };
@@ -93,7 +94,7 @@ export default function WorkoutForm() {
       <Field label="Szukaj ćwiczeń" value={search} onChangeText={setSearch} placeholder="np. przysiad, wyciskanie…" returnKeyType="search" />
       {!search.trim() ? <Text style={{ color: c.muted, lineHeight: 20 }}>Wpisz nazwę, aby znaleźć ćwiczenie na liście.</Text> : searchResults.length ? searchResults.map((exercise) => {
         const selected = drafts.some((item) => item.id === exercise.id);
-        return <Pressable key={exercise.id} accessibilityRole="button" accessibilityState={{ selected, disabled: selected }} onPress={() => { void addExercise(exercise); }} disabled={selected}><Card style={{ padding: 13, borderColor: selected ? c.accent : c.border }}><Text style={{ color: selected ? c.accent : c.text, fontWeight: '600' }}>{selected ? '✓  ' : '+  '}{exercise.name}</Text>{exercise.primary_muscle ? <Text style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>{exercise.primary_muscle.name}</Text> : null}</Card></Pressable>;
+        return <Card key={exercise.id} style={{ padding: 10, borderColor: selected ? c.accent : c.border }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><ExerciseVisual slug={exercise.guide_slug} name={exercise.name} /><Pressable style={{ flex: 1, minHeight: 58, justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel={`Dodaj ćwiczenie ${exercise.name}`} accessibilityState={{ selected, disabled: selected }} onPress={() => { void addExercise(exercise); }} disabled={selected}><Text style={{ color: selected ? c.accent : c.text, fontWeight: '600' }}>{selected ? '✓  ' : '+  '}{exercise.name}</Text>{exercise.primary_muscle ? <Text style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>{exercise.primary_muscle.name}</Text> : null}</Pressable></View></Card>;
       }) : <EmptyState title="Brak wyników" body="Sprawdź pisownię albo dodaj własne ćwiczenie poniżej." />}
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}><Field label="Własne ćwiczenie" value={customName} onChangeText={setCustomName} placeholder="np. Wznosy bokiem" style={{ flex: 1 }} returnKeyType="done" onSubmitEditing={addCustom} /><Action label="Dodaj" secondary onPress={addCustom} /></View>
     </View>
@@ -102,9 +103,9 @@ export default function WorkoutForm() {
       <Sortable.Flex flexDirection="column" flexWrap="nowrap" alignItems="flex-start" width={exerciseCardWidth} gap={12} customHandle dragActivationDelay={180} reorderTriggerOrigin="touch" inactiveItemScale={0.88} activeItemScale={1.03} dimensionsAnimationType="worklet" itemsLayoutTransitionMode="all" scrollableRef={scrollableRef} autoScrollActivationOffset={110} autoScrollMaxVelocity={700} onDragEnd={({ order }) => setDrafts((current) => order(current))}>
         {drafts.map((exercise, exerciseIndex) => <Card key={exercise.key} style={{ width: exerciseCardWidth }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Sortable.Handle style={{ minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised }}><View accessible accessibilityRole="button" accessibilityLabel={`Przesuń ćwiczenie ${exercise.name}`}><Text style={{ color: c.muted, fontSize: 20 }}>⠿</Text></View></Sortable.Handle><Text style={{ color: c.text, fontSize: 16, fontWeight: '700', flex: 1 }}>{exercise.name}</Text><Pressable accessibilityRole="button" accessibilityLabel={`Usuń ćwiczenie ${exercise.name}`} onPress={() => setDrafts((current) => current.filter((item) => item.key !== exercise.key))}><Text style={{ color: c.danger }}>Usuń</Text></Pressable></View>
-          <View accessibilityRole="radiogroup" accessibilityLabel={`Tryb wpisu dla ${exercise.name}`} style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><ExerciseVisual slug={exercise.guide_slug} name={exercise.name} size={44} /><View accessibilityRole="radiogroup" accessibilityLabel={`Tryb wpisu dla ${exercise.name}`} style={{ flexDirection: 'row', gap: 8 }}>
             {(['weight','note'] as EntryMode[]).map((mode) => <Pressable key={mode} accessibilityRole="radio" accessibilityState={{ checked: exercise.mode === mode }} accessibilityLabel={mode === 'weight' ? 'Ciężar' : 'Notatka'} onPress={() => updateExercise(exercise.key, { mode })} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 18, backgroundColor: exercise.mode === mode ? c.accent : c.surfaceRaised }}><Text style={{ color: exercise.mode === mode ? c.background : c.text, fontWeight: '700' }}>{mode === 'weight' ? 'Ciężar' : 'Notatka'}</Text></Pressable>)}
-          </View>
+          </View></View>
           {exercise.mode === 'note' ? <>{exercise.previousNote ? <Text accessibilityLabel={`Ostatnia notatka: ${exercise.previousNote}`} style={{ color: c.accent, fontSize: 13, fontWeight: '700' }}>Ostatnio: {exercise.previousNote}</Text> : null}<Field label="Notatka do ćwiczenia" value={exercise.note} onChangeText={(value) => updateExercise(exercise.key, { note: value })} placeholder="np. RPE 8, spokojne tempo…" multiline /></> : null}
           {exercise.sets.map((set, j) => <View key={j} style={{ gap: 5 }}>
             {exercise.mode === 'weight' && exercise.previousWeights[j] !== undefined && exercise.previousWeights[j] !== null ? <Text style={{ color: c.accent, fontSize: 12, fontWeight: '700', paddingLeft: 2 }}>Ostatnio: {exercise.previousWeights[j]} kg</Text> : null}

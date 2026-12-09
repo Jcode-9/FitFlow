@@ -4,6 +4,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useColorScheme } from 'react-native';
 import { EXERCISE_CATALOG, MUSCLES } from '@/data/exercise-catalog';
+import { GUIDE_EXERCISES } from '@/data/exercise-guide-catalog';
 
 async function migrateDatabase(db: SQLiteDatabase) {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -80,6 +81,45 @@ async function migrateDatabase(db: SQLiteDatabase) {
       CREATE INDEX body_measurements_latest_idx ON body_measurements(area, measured_at DESC, id DESC);
       PRAGMA user_version = 4;
     `);
+  }
+  const afterMeasurements = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  if ((afterMeasurements?.user_version ?? 0) < 5) {
+    await db.execAsync('BEGIN IMMEDIATE;');
+    try {
+      await db.execAsync(`
+        ALTER TABLE exercises ADD COLUMN guide_slug TEXT;
+        ALTER TABLE exercises ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;
+        CREATE UNIQUE INDEX exercises_guide_slug_idx ON exercises(guide_slug) WHERE guide_slug IS NOT NULL;
+        UPDATE exercises SET is_active=0 WHERE is_custom=0;
+      `);
+      // Reuse the original squat row so existing sessions keep their exercise ID.
+      await db.runAsync(`UPDATE exercises SET name=? WHERE name=? AND is_custom=0
+        AND NOT EXISTS (SELECT 1 FROM exercises WHERE name=?)`,
+        'Przysiad ze sztangą na plecach', 'Przysiad ze sztangą', 'Przysiad ze sztangą na plecach');
+      const muscleRows = await db.getAllAsync<{ id: number; key: string }>('SELECT id,key FROM muscle_groups');
+      const muscleIds = new Map(muscleRows.map((row) => [row.key, row.id]));
+      for (const item of GUIDE_EXERCISES) {
+        const existing = await db.getFirstAsync<{ id: number }>('SELECT id FROM exercises WHERE name=?', item.name);
+        const exerciseId = existing?.id ?? (await db.runAsync('INSERT INTO exercises(name,is_custom,is_active,guide_slug) VALUES (?,0,1,?)', item.name, item.slug)).lastInsertRowId;
+        await db.runAsync('UPDATE exercises SET guide_slug=?, is_active=1 WHERE id=?', item.slug, exerciseId);
+        // Keep the more specific muscle tags already assigned in FitFlow.
+        if (existing) continue;
+        if (item.primary) {
+          const primaryId = muscleIds.get(item.primary);
+          if (!primaryId) throw new Error(`Brak mięśnia ${item.primary}`);
+          await db.runAsync("INSERT INTO exercise_muscles(exercise_id,muscle_id,role) VALUES (?,?,'primary')", exerciseId, primaryId);
+        }
+        for (const key of item.primary ? item.secondary : []) {
+          if (key === item.primary) continue;
+          const muscleId = muscleIds.get(key);
+          if (muscleId) await db.runAsync("INSERT OR IGNORE INTO exercise_muscles(exercise_id,muscle_id,role) VALUES (?,?,'secondary')", exerciseId, muscleId);
+        }
+      }
+      await db.execAsync('PRAGMA user_version = 5; COMMIT;');
+    } catch (error) {
+      await db.execAsync('ROLLBACK;');
+      throw error;
+    }
   }
 }
 

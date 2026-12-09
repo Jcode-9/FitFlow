@@ -7,6 +7,7 @@ import { Card, EmptyState, Field, Heading, Page, SectionTitle } from '@/componen
 import { MonthCalendar, MonthSnapshot, MuscleWorkloadCard } from '@/components/progress/monthly';
 import { palette as c } from '@/constants/app-theme';
 import { getExercises, getMonthProgress, type Exercise, type MonthProgress } from '@/data/database';
+import { ExerciseVisual } from '@/components/exercise-visual';
 
 type ExerciseStat = { id: number; name: string; sessions?: number; best_load?: number; best_reps?: number; date?: string };
 type Point = { id: number; performed_at: string; best: number };
@@ -14,7 +15,7 @@ const getCurrentMonth = () => { const date = new Date(); return { year: date.get
 const monthLabel = (year: number, month: number) => new Intl.DateTimeFormat('pl-PL', { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
 const pinnedExerciseMatchers = [
   { label: 'Wyciskanie sztangi leżąc', matches: ['wyciskanie sztangi lezac', 'wyciskanie sztangi na lawce plaskiej'] },
-  { label: 'Przysiad ze sztangą na plecach', matches: ['przysiad ze sztanga'] },
+  { label: 'Przysiad ze sztangą na plecach', matches: ['przysiad ze sztanga na plecach', 'przysiad ze sztanga'] },
   { label: 'Martwy ciąg', matches: ['martwy ciag'] },
 ];
 const normalized = (value: string) => value.toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -64,7 +65,7 @@ export default function ProgressScreen() {
           {!library.some((item) => !isPinnedExercise(item.name) && normalized(item.name).includes(normalized(exerciseSearch.trim()))) ? <Text style={{ color: c.muted, fontSize: 12 }}>Nie znaleziono takiego ćwiczenia.</Text> : null}
         </ScrollView> : <Text style={{ color: c.muted, fontSize: 12 }}>Zacznij wpisywać nazwę ćwiczenia.</Text>}
       </View>
-      {current ? <Card><SectionTitle title={current.name} /><View accessibilityRole="image" accessibilityLabel={`Wykres ciężaru dla ${current.name}; ${points.length} treningów`}><Svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`}><Line x1="16" y1={chartHeight - 18} x2="284" y2={chartHeight - 18} stroke={c.border} strokeWidth="1" /><Line x1="16" y1="22" x2="284" y2="22" stroke={c.border} strokeWidth="1" /><Polyline points={coords} fill="none" stroke={c.accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />{points.map((point, index) => { const [cx, cy] = coords.split(' ')[index].split(','); return <Circle key={point.id} cx={cx} cy={cy} r="4" fill={c.accent} />; })}</Svg></View><Text style={{ color: c.muted }}>{points.length} treningów · najwyższy ciężar {current.best_load} kg · do {current.best_reps} powtórzeń</Text><Text style={{ color: c.muted, fontSize: 12 }}>Sam większy ciężar nie przesądza o postępie — uwzględnij też powtórzenia i jakość wykonania.</Text></Card> : <EmptyState title="Brak historii ciężaru" body="Wybierz ćwiczenie z zapisanym ciężarem albo zapisz jego pierwszą serię, aby zobaczyć wykres." />}
+      {current ? <Card><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><ExerciseVisual slug={library.find((item) => item.id === current.id)?.guide_slug} name={current.name} size={56} /><View style={{ flex: 1 }}><SectionTitle title={current.name} /></View></View><View accessibilityRole="image" accessibilityLabel={`Wykres ciężaru dla ${current.name}; ${points.length} treningów`}><Svg width="100%" height={chartHeight} viewBox={`0 0 ${chartWidth} ${chartHeight}`}><Line x1="16" y1={chartHeight - 18} x2="284" y2={chartHeight - 18} stroke={c.border} strokeWidth="1" /><Line x1="16" y1="22" x2="284" y2="22" stroke={c.border} strokeWidth="1" /><Polyline points={coords} fill="none" stroke={c.accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />{points.map((point, index) => { const [cx, cy] = coords.split(' ')[index].split(','); return <Circle key={point.id} cx={cx} cy={cy} r="4" fill={c.accent} />; })}</Svg></View><Text style={{ color: c.muted }}>{points.length} treningów · najwyższy ciężar {current.best_load} kg · do {current.best_reps} powtórzeń</Text><Text style={{ color: c.muted, fontSize: 12 }}>Sam większy ciężar nie przesądza o postępie — uwzględnij też powtórzenia i jakość wykonania.</Text></Card> : <EmptyState title="Brak historii ciężaru" body="Wybierz ćwiczenie z zapisanym ciężarem albo zapisz jego pierwszą serię, aby zobaczyć wykres." />}
     </>}
   </Page>;
 }

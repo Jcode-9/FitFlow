@@ -4,11 +4,11 @@ import type { MuscleKey } from './exercise-catalog';
 export type EntryMode = 'weight' | 'note';
 export type WorkoutSummary = { id: number; name: string; performed_at: string; note: string | null; exercise_count: number; set_count: number; total_volume: number };
 export type MuscleTag = { key: MuscleKey; name: string };
-export type Exercise = { id: number; name: string; is_custom: number; primary_muscle: MuscleTag | null; secondary_muscles: MuscleTag[] };
+export type Exercise = { id: number; name: string; is_custom: number; guide_slug: string | null; primary_muscle: MuscleTag | null; secondary_muscles: MuscleTag[] };
 export type WorkoutSet = { id: number; set_number: number; weight: number | null; reps: number };
-export type WorkoutDetail = { id: number; name: string; performed_at: string; note: string | null; exercises: { id: number; name: string; entry_mode: EntryMode; note: string | null; sets: WorkoutSet[] }[] };
+export type WorkoutDetail = { id: number; name: string; performed_at: string; note: string | null; exercises: { id: number; name: string; guide_slug: string | null; entry_mode: EntryMode; note: string | null; sets: WorkoutSet[] }[] };
 export type LastExerciseEntry = { entry_mode: EntryMode; note: string | null; sets: { weight: number | null; reps: number }[] };
-export type TemplateExercise = { id?: number; name: string; position: number; entry_mode: EntryMode; set_count: number };
+export type TemplateExercise = { id?: number; name: string; guide_slug?: string | null; position: number; entry_mode: EntryMode; set_count: number };
 export type WorkoutTemplate = { id: number; name: string; exercises: TemplateExercise[] };
 export type MuscleWorkload = { key: MuscleKey; name: string; set_equivalents: number };
 export type MonthProgress = { workout_count: number; set_count: number; total_volume: number; workout_days: Record<string, number>; muscles: MuscleWorkload[] };
@@ -50,19 +50,19 @@ export async function getWorkoutsForDate(db: SQLiteDatabase, date: string): Prom
 export async function getWorkout(db: SQLiteDatabase, id: number): Promise<WorkoutDetail | null> {
   const workout = await db.getFirstAsync<Omit<WorkoutDetail, 'exercises'>>('SELECT id, name, performed_at, note FROM workouts WHERE id = ?', id);
   if (!workout) return null;
-  const rows = await db.getAllAsync<{ id: number; exercise_id: number; name: string; entry_mode: EntryMode; exercise_note: string | null; set_id: number | null; set_number: number | null; weight: number | null; reps: number | null }>(`SELECT we.id, we.exercise_id, e.name, we.entry_mode, we.note AS exercise_note, s.id AS set_id, s.set_number, s.weight, s.reps FROM workout_exercises we JOIN exercises e ON e.id = we.exercise_id LEFT JOIN sets s ON s.workout_exercise_id = we.id WHERE we.workout_id = ? ORDER BY we.position, s.set_number`, id);
+  const rows = await db.getAllAsync<{ id: number; exercise_id: number; name: string; guide_slug: string | null; entry_mode: EntryMode; exercise_note: string | null; set_id: number | null; set_number: number | null; weight: number | null; reps: number | null }>(`SELECT we.id, we.exercise_id, e.name, e.guide_slug, we.entry_mode, we.note AS exercise_note, s.id AS set_id, s.set_number, s.weight, s.reps FROM workout_exercises we JOIN exercises e ON e.id = we.exercise_id LEFT JOIN sets s ON s.workout_exercise_id = we.id WHERE we.workout_id = ? ORDER BY we.position, s.set_number`, id);
   const grouped = new Map<number, WorkoutDetail['exercises'][number]>();
   for (const row of rows) {
-    if (!grouped.has(row.id)) grouped.set(row.id, { id: row.exercise_id, name: row.name, entry_mode: row.entry_mode, note: row.exercise_note, sets: [] });
+    if (!grouped.has(row.id)) grouped.set(row.id, { id: row.exercise_id, name: row.name, guide_slug: row.guide_slug, entry_mode: row.entry_mode, note: row.exercise_note, sets: [] });
     if (row.set_id !== null && row.set_number !== null && row.reps !== null) grouped.get(row.id)?.sets.push({ id: row.set_id, set_number: row.set_number, weight: row.weight, reps: row.reps });
   }
   return { ...workout, exercises: [...grouped.values()] };
 }
 export async function getExercises(db: SQLiteDatabase): Promise<Exercise[]> {
-  const rows = await db.getAllAsync<Exercise & { muscle_key: MuscleKey | null; muscle_name: string | null; muscle_role: 'primary' | 'secondary' | null }>(`SELECT e.*, m.key AS muscle_key, m.name AS muscle_name, em.role AS muscle_role FROM exercises e LEFT JOIN exercise_muscles em ON em.exercise_id=e.id LEFT JOIN muscle_groups m ON m.id=em.muscle_id ORDER BY e.is_custom, e.name`);
+  const rows = await db.getAllAsync<Exercise & { muscle_key: MuscleKey | null; muscle_name: string | null; muscle_role: 'primary' | 'secondary' | null }>(`SELECT e.*, m.key AS muscle_key, m.name AS muscle_name, em.role AS muscle_role FROM exercises e LEFT JOIN exercise_muscles em ON em.exercise_id=e.id LEFT JOIN muscle_groups m ON m.id=em.muscle_id WHERE e.is_active=1 OR e.is_custom=1 ORDER BY e.is_custom, e.name`);
   const grouped = new Map<number, Exercise>();
   for (const row of rows) {
-    if (!grouped.has(row.id)) grouped.set(row.id, { id: row.id, name: row.name, is_custom: row.is_custom, primary_muscle: null, secondary_muscles: [] });
+    if (!grouped.has(row.id)) grouped.set(row.id, { id: row.id, name: row.name, is_custom: row.is_custom, guide_slug: row.guide_slug, primary_muscle: null, secondary_muscles: [] });
     if (row.muscle_key && row.muscle_name && row.muscle_role) {
       const tag = { key: row.muscle_key, name: row.muscle_name };
       const exercise = grouped.get(row.id)!;
@@ -115,7 +115,7 @@ export async function listTemplates(db: SQLiteDatabase) {
 export async function getWorkoutTemplate(db: SQLiteDatabase, id: number): Promise<WorkoutTemplate | null> {
   const template = await db.getFirstAsync<{ id: number; name: string }>('SELECT id,name FROM workout_templates WHERE id=?', id);
   if (!template) return null;
-  const exercises = await db.getAllAsync<TemplateExercise>(`SELECT te.exercise_id AS id,e.name,te.position,te.entry_mode,te.set_count FROM workout_template_exercises te JOIN exercises e ON e.id=te.exercise_id WHERE te.template_id=? ORDER BY te.position`, id);
+  const exercises = await db.getAllAsync<TemplateExercise>(`SELECT te.exercise_id AS id,e.name,e.guide_slug,te.position,te.entry_mode,te.set_count FROM workout_template_exercises te JOIN exercises e ON e.id=te.exercise_id WHERE te.template_id=? ORDER BY te.position`, id);
   return { ...template, exercises };
 }
 export async function saveWorkoutTemplate(db: SQLiteDatabase, input: { id?: number; name: string; exercises: TemplateExercise[] }) {
