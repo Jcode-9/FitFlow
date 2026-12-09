@@ -30,6 +30,17 @@ npx wrangler secret put OPENAI_API_KEY
 
 Klucz wkleja się do ukrytego monitu terminala, nigdy do kodu ani czatu. Szczegóły wdrożenia i limitów są w [instrukcji Workera](server/README.md). Sugestie są dobrowolne; aplikacja wysyła tylko skrót ostatnich treningów po naciśnięciu przycisku i zapisuje wynik lokalnie.
 
+## Instalacja na Androidzie
+
+Profil `preview` w `eas.json` tworzy plik APK do bezpośredniej instalacji. Zaloguj się do Expo i uruchom build w chmurze:
+
+```powershell
+npx eas-cli@latest login
+npx eas-cli@latest build --platform android --profile preview
+```
+
+Po zakończeniu pobierz APK z linku podanego przez EAS i otwórz go na telefonie. Zainstalowana aplikacja korzysta z wdrożonego Workera bez uruchamiania serwera na komputerze.
+
 ## Struktura
 
 - `src/app` — widoki Expo Router.
