@@ -1,0 +1,7 @@
+name = "fitflow-ai-demo"
+main = "ai-worker.js"
+compatibility_date = "2026-12-01"
+
+[[kv_namespaces]]
+binding = "USAGE"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"

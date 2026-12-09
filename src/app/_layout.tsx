@@ -121,6 +121,18 @@ async function migrateDatabase(db: SQLiteDatabase) {
       throw error;
     }
   }
+  const afterGuide = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  if ((afterGuide?.user_version ?? 0) < 6) {
+    await db.execAsync(`
+      CREATE TABLE ai_suggestion_cache (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        snapshot TEXT NOT NULL,
+        suggestions TEXT NOT NULL,
+        generated_at TEXT NOT NULL
+      );
+      PRAGMA user_version = 6;
+    `);
+  }
 }
 
 export default function RootLayout() {

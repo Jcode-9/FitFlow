@@ -1,19 +1,77 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { ActivityIndicator, Text } from 'react-native';
-import { Action, Card, EmptyState, Heading, Page } from '@/components/ui/primitives';
+import { ActivityIndicator, Text, View } from 'react-native';
+import { Action, Card, EmptyState, Heading, Page, SectionTitle } from '@/components/ui/primitives';
 import { palette as c } from '@/constants/app-theme';
-type Summary = { name: string; sessions: number; date: string; best_weight: number; best_reps: number };
+import { getCachedSuggestions, getTrainingSignals, saveCachedSuggestions, type Suggestion, type TrainingSignal } from '@/data/coach';
+
+const endpoint = process.env.EXPO_PUBLIC_AI_API_URL?.replace(/\/$/, '');
+const validSuggestions = (value: unknown): value is Suggestion[] => Array.isArray(value) && value.length > 0 && value.length <= 3 && value.every((item) =>
+  item && typeof item.title === 'string' && typeof item.reason === 'string' && typeof item.action === 'string' &&
+  item.title.length <= 80 && item.reason.length <= 350 && item.action.length <= 220);
+
 export default function CoachScreen() {
-  const db = useSQLiteContext(); const [summary, setSummary] = useState<Summary[]>([]); const [consented, setConsented] = useState(false); const [loading, setLoading] = useState(false); const [message, setMessage] = useState('');
-  useFocusEffect(useCallback(() => { let active = true; db.getAllAsync<Summary>(`SELECT e.name, COUNT(DISTINCT w.id) AS sessions, MAX(w.performed_at) AS date, MAX(s.weight) AS best_weight, MAX(s.reps) AS best_reps FROM exercises e JOIN workout_exercises we ON we.exercise_id=e.id JOIN workouts w ON w.id=we.workout_id JOIN sets s ON s.workout_exercise_id=we.id WHERE s.weight IS NOT NULL GROUP BY e.id ORDER BY date DESC`).then((rows) => active && setSummary(rows)); return () => { active = false; }; }, [db]));
-  const ask = async () => { const endpoint = process.env.EXPO_PUBLIC_AI_API_URL; if (!endpoint) { setMessage('Moduł AI nie jest jeszcze skonfigurowany. Dziennik i analiza działają lokalnie.'); return; } setLoading(true); setMessage(''); try { const response = await fetch(`${endpoint.replace(/\/$/, '')}/suggest`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ history: summary }) }); if (!response.ok) throw new Error(); const result = await response.json() as { suggestion?: string }; setMessage(result.suggestion || 'Nie udało się przygotować sugestii.'); } catch { setMessage('Nie udało się połączyć z usługą AI. Spróbuj później.'); } finally { setLoading(false); } };
-  return <Page><Heading eyebrow="Twój asystent" title="Sugestie z wyczuciem." subtitle="Krótka podpowiedź oparta na Twoim dzienniku. Ty decydujesz, co z nią zrobić." />
-    {!summary.length ? <EmptyState title="Najpierw zapisz kilka serii" body="Gdy pojawi się historia, będzie można poprosić o komentarz do treningów." /> : <>
-      <Card><Text style={{ color: c.text, fontWeight: '700', fontSize: 16 }}>Co zostanie wysłane</Text><Text style={{ color: c.muted, lineHeight: 21 }}>Tylko nazwy ćwiczeń, daty sesji i podsumowanie ciężarów oraz powtórzeń. Bez imienia, nazwiska i notatek.</Text><Text style={{ color: c.muted, lineHeight: 21 }}>Dane trafią do zewnętrznej usługi AI. Sugestia ma charakter informacyjny i nie zmieni Twoich zapisów.</Text></Card>
-      {consented ? <Action label={loading ? 'Analizuję…' : 'Poproś o sugestię'} onPress={ask} disabled={loading} /> : <Action label="Rozumiem — przejdź dalej" onPress={() => setConsented(true)} />}
-      {loading ? <ActivityIndicator color={c.accent} accessibilityLabel="Trwa przygotowanie sugestii"/> : null}{message ? <Card><Text style={{ color: c.text, lineHeight: 23 }}>{message}</Text></Card> : null}
+  const db = useSQLiteContext();
+  const [signals, setSignals] = useState<TrainingSignal[]>([]);
+  const [snapshot, setSnapshot] = useState('');
+  const [savedSnapshot, setSavedSnapshot] = useState('');
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [generatedAt, setGeneratedAt] = useState('');
+  const [consented, setConsented] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    Promise.all([getTrainingSignals(db), getCachedSuggestions(db)]).then(([history, cached]) => {
+      if (!active) return;
+      setSignals(history); setSnapshot(JSON.stringify(history));
+      setSuggestions(cached?.suggestions ?? []); setSavedSnapshot(cached?.snapshot ?? '');
+      setGeneratedAt(cached?.generatedAt ?? ''); setReady(true); setError('');
+    }).catch(() => { if (active) { setReady(true); setError('Nie udało się odczytać historii treningów.'); } });
+    return () => { active = false; };
+  }, [db]));
+
+  const generate = async () => {
+    if (!endpoint || loading || !signals.length) return;
+    setLoading(true); setError('');
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 25000);
+    try {
+      const response = await fetch(`${endpoint}/suggest`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ history: signals }), signal: controller.signal,
+      });
+      if (response.status === 429) throw new Error('Limit sugestii został osiągnięty. Spróbuj później.');
+      if (!response.ok) throw new Error('Usługa AI jest teraz niedostępna. Spróbuj później.');
+      const result: unknown = await response.json();
+      const cards = (result as { suggestions?: unknown })?.suggestions;
+      if (!validSuggestions(cards)) throw new Error('Sugestia miała niepoprawny format. Spróbuj ponownie.');
+      await saveCachedSuggestions(db, snapshot, cards);
+      setSuggestions(cards); setSavedSnapshot(snapshot); setGeneratedAt(new Date().toISOString());
+    } catch (cause) {
+      setError(cause instanceof Error && cause.name === 'AbortError' ? 'Odpowiedź trwała za długo. Spróbuj ponownie.' : cause instanceof Error ? cause.message : 'Nie udało się przygotować sugestii.');
+    } finally { clearTimeout(timeout); setLoading(false); }
+  };
+
+  const isStale = Boolean(suggestions.length && savedSnapshot !== snapshot);
+  return <Page>
+    <Heading eyebrow="Twój trening" title="Sugestie AI" subtitle="Krótkie pomysły na następny trening na podstawie zapisanych serii. Ty decydujesz, co wykorzystać." />
+    {!ready ? <ActivityIndicator color={c.accent} accessibilityLabel="Wczytywanie historii" /> : !signals.length ?
+      <EmptyState title="Najpierw zapisz trening" body="Po zapisaniu serii pojawią się tu sugestie oparte na Twojej historii." /> : <>
+      <Card><SectionTitle title="Co analizujemy" /><Text style={{ color: c.muted, lineHeight: 21 }}>Ostatnie 8 treningów: ćwiczenia, daty, liczba serii, najwyższy ciężar i liczba powtórzeń. Nie wysyłamy notatek ani pomiarów ciała.</Text><Text style={{ color: c.muted, lineHeight: 21 }}>Dane opuszczą telefon dopiero po naciśnięciu przycisku. Sugestie nie zmieniają planu ani zapisanych treningów.</Text></Card>
+      {!endpoint ? <EmptyState title="AI czeka na połączenie" body="Aby uruchomić sugestie na telefonie, aplikacja musi mieć adres bezpiecznego pośrednika API skonfigurowany przy wydaniu." /> : !consented ?
+        <Action label="Rozumiem — włącz sugestie" onPress={() => setConsented(true)} /> :
+        <Action label={loading ? 'Przygotowuję sugestie…' : suggestions.length ? 'Wygeneruj ponownie' : 'Wygeneruj sugestie'} onPress={() => { void generate(); }} disabled={loading} />}
+      {loading ? <ActivityIndicator color={c.accent} accessibilityLabel="Trwa przygotowanie sugestii" /> : null}
+      {error ? <Card><Text style={{ color: c.danger }}>{error}</Text></Card> : null}
+      {suggestions.length ? <View style={{ gap: 12 }}>
+        <View><SectionTitle title="Na kolejny trening" /><Text style={{ color: c.muted, fontSize: 12 }}>{isStale ? 'Od ostatniej analizy zmieniła się historia. Możesz wygenerować nowe sugestie.' : `Zapisano ${new Intl.DateTimeFormat('pl-PL', { dateStyle: 'medium' }).format(new Date(generatedAt))}`}</Text></View>
+        {suggestions.map((item, index) => <Card key={`${index}-${item.title}`}><Text style={{ color: c.accent, fontSize: 12, fontWeight: '800' }}>POMYSŁ {index + 1}</Text><Text style={{ color: c.text, fontSize: 18, fontWeight: '700' }}>{item.title}</Text><Text style={{ color: c.muted, lineHeight: 21 }}>{item.reason}</Text><Text style={{ color: c.text, lineHeight: 21, fontWeight: '600' }}>{item.action}</Text></Card>)}
+        <Text style={{ color: c.muted, fontSize: 12, lineHeight: 18 }}>To wskazówki treningowe, nie ocena zdrowia. Jeśli coś boli, przerwij ćwiczenie i porozmawiaj z trenerem lub specjalistą.</Text>
+      </View> : null}
     </>}
   </Page>;
 }

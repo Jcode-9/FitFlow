@@ -36,6 +36,8 @@ yarn-error.*
 .env*.local
 server/.usage.json
 server/.usage.json.tmp
+server/wrangler.toml
+server/.dev.vars*
 
 # typescript
 *.tsbuildinfo
