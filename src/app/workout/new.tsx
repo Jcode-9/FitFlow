@@ -57,6 +57,11 @@ export default function WorkoutForm() {
   const updateSet = (exerciseIndex: number, setIndex: number, key: keyof DraftSet, value: string) => setDrafts((items) => items.map((item, i) => i === exerciseIndex ? { ...item, sets: item.sets.map((set, j) => j === setIndex ? { ...set, [key]: key === 'weight' ? value.replace(',', '.') : value.replace(/[^0-9]/g, '') } : set) } : item));
   const updateExercise = (key: string, changes: Partial<DraftExercise>) => setDrafts((items) => items.map((item) => item.key === key ? { ...item, ...changes } : item));
   const removeSet = (exerciseIndex: number, setIndex: number) => setDrafts((items) => items.map((item, i) => i === exerciseIndex ? { ...item, sets: item.sets.filter((_, j) => j !== setIndex) } : item));
+  const addSet = (exerciseKey: string) => setDrafts((items) => items.map((item) => {
+    if (item.key !== exerciseKey) return item;
+    const previousWeight = item.sets.at(-1)?.weight.trim() ?? '';
+    return { ...item, sets: [...item.sets, { weight: item.mode === 'weight' ? previousWeight : '', reps: '8' }] };
+  }));
   const applyTemplate = async (summary: {id:number;name:string}) => {
     const load = async () => {
       const template = await getWorkoutTemplate(db, summary.id);
@@ -114,7 +119,7 @@ export default function WorkoutForm() {
               <Pressable accessibilityRole="button" accessibilityLabel={`Usuń serię ${j + 1} ćwiczenia ${exercise.name}`} onPress={() => removeSet(exerciseIndex, j)} hitSlop={8} style={{ padding: 12, marginBottom: 2 }}><Text style={{ color: c.danger, fontSize: 18 }}>×</Text></Pressable>
             </View>
           </View>)}
-          <Action label="＋ Dodaj serię" secondary onPress={() => updateExercise(exercise.key, { sets: [...exercise.sets, { weight: '', reps: '8' }] })} />
+          <Action label="＋ Dodaj serię" secondary onPress={() => addSet(exercise.key)} />
         </Card>)}
       </Sortable.Flex>
     </View> : null}
