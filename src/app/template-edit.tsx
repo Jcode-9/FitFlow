@@ -4,13 +4,14 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import Sortable from 'react-native-sortables';
 import { Action, Card, EmptyState, Field, Heading, Page, SectionTitle } from '@/components/ui/primitives';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette } from '@/theme/app-theme-provider';
 import { getExercises, getWorkoutTemplate, saveWorkoutTemplate, type EntryMode, type Exercise, type TemplateExercise } from '@/data/database';
 import { ExerciseVisual } from '@/components/exercise-visual';
 
 type Draft = TemplateExercise & { key: string };
 const key = () => `template-exercise-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 export default function EditTemplateScreen() {
+  const c = useAppPalette();
   const db = useSQLiteContext(); const { id } = useLocalSearchParams<{ id?: string }>(); const { width: screenWidth } = useWindowDimensions(); const [name, setName] = useState(''); const [items, setItems] = useState<Draft[]>([]); const [library, setLibrary] = useState<Exercise[]>([]); const [search, setSearch] = useState(''); const [saving, setSaving] = useState(false);
   const exerciseCardWidth = Math.max(screenWidth - 44, 0);
   useEffect(() => { let active = true; getExercises(db).then((rows) => active && setLibrary(rows)); if (id) getWorkoutTemplate(db, Number(id)).then((template) => { if (active && template) { setName(template.name); setItems(template.exercises.map((item) => ({ ...item, key: key() }))); } }).catch(() => Alert.alert('Błąd', 'Nie udało się wczytać szablonu.')); return () => { active = false; }; }, [db, id]);

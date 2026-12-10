@@ -5,7 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Action, Card, SectionTitle } from '@/components/ui/primitives';
 import { MeasurementIllustration } from './measurement-illustration';
 import { getLatestBodyMeasurements, saveBodyMeasurements, type BodyMeasurement, type MeasurementArea } from '@/data/database';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette } from '@/theme/app-theme-provider';
 
 const areas: { key: MeasurementArea; label: string }[] = [
   { key: 'chest', label: 'Klatka piersiowa' }, { key: 'biceps', label: 'Biceps' },
@@ -15,6 +15,7 @@ const areas: { key: MeasurementArea; label: string }[] = [
 const dateLabel = (value: string) => new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value));
 
 export function MeasurementSection() {
+  const c = useAppPalette();
   const db = useSQLiteContext();
   const [latest, setLatest] = useState<Partial<Record<MeasurementArea, BodyMeasurement>>>({});
   const [values, setValues] = useState<Partial<Record<MeasurementArea, string>>>({});

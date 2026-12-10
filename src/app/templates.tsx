@@ -3,10 +3,11 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Action, Card, EmptyState, Heading, Page } from '@/components/ui/primitives';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette } from '@/theme/app-theme-provider';
 import { deleteWorkoutTemplate, listTemplates } from '@/data/database';
 
 export default function TemplatesScreen() {
+  const c = useAppPalette();
   const db = useSQLiteContext(); const [templates, setTemplates] = useState<{id:number;name:string;exercise_count:number}[]>([]);
   const refresh = useCallback(() => { let active = true; listTemplates(db).then((rows) => active && setTemplates(rows)).catch(() => undefined); return () => { active = false; }; }, [db]);
   useFocusEffect(refresh);

@@ -5,7 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import Svg, { Path } from 'react-native-svg';
 import { Action, Card, EmptyState, Heading, Page, SectionTitle } from '@/components/ui/primitives';
 import { MonthCalendar, MonthSnapshot, MuscleWorkloadCard } from '@/components/progress/monthly';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette } from '@/theme/app-theme-provider';
 import { getMonthProgress, getWorkoutsForDate, type MonthProgress, type WorkoutSummary } from '@/data/database';
 
 type Month = { year: number; month: number };
@@ -17,6 +17,7 @@ const monthNames = Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFor
 const formatDate = (date: string) => new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${date}T12:00:00`));
 
 export default function ProgressHistoryScreen() {
+  const c = useAppPalette();
   const db = useSQLiteContext(); const [month, setMonth] = useState<Month>(currentMonth);
   const [monthResult, setMonthResult] = useState<{ key: string; data: MonthProgress } | null>(null); const [failedMonth, setFailedMonth] = useState<string | null>(null); const [selectedDate, setSelectedDate] = useState<string | null>(null); const [dayWorkouts, setDayWorkouts] = useState<WorkoutSummary[]>([]); const [showMonthPicker, setShowMonthPicker] = useState(false); const [pickerYear, setPickerYear] = useState(month.year);
   const latestOrdinal = monthOrdinal(currentMonth()); const earliestOrdinal = monthOrdinal({ year: 1900, month: 1 }); const activeOrdinal = monthOrdinal(month); const monthKey = `${month.year}-${String(month.month).padStart(2, '0')}`;

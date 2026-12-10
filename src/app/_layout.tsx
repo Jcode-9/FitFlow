@@ -1,8 +1,9 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { SQLiteProvider, type SQLiteDatabase } from 'expo-sqlite';
+import { StatusBar } from 'expo-status-bar';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useColorScheme } from 'react-native';
+import { AppThemeProvider, useAppTheme } from '@/theme/app-theme-provider';
 import { EXERCISE_CATALOG, MUSCLES } from '@/data/exercise-catalog';
 import { GUIDE_EXERCISES } from '@/data/exercise-guide-catalog';
 
@@ -133,24 +134,38 @@ async function migrateDatabase(db: SQLiteDatabase) {
       PRAGMA user_version = 6;
     `);
   }
+  const afterSuggestions = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  if ((afterSuggestions?.user_version ?? 0) < 7) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      PRAGMA user_version = 7;
+    `);
+  }
+}
+
+function AppNavigation() {
+  const { mode, palette } = useAppTheme();
+  const base = mode === 'dark' ? DarkTheme : DefaultTheme;
+  const navigationTheme = { ...base, colors: { ...base.colors, background: palette.background, card: palette.surface, border: palette.border, text: palette.text, primary: palette.accent, notification: palette.danger } };
+  return <ThemeProvider value={navigationTheme}>
+    <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: palette.background }, headerStyle: { backgroundColor: palette.surface }, headerTintColor: palette.text }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="progress-history" options={{ headerShown: true, title: 'Historia treningów' }} />
+      <Stack.Screen name="workout/new" options={{ presentation: 'modal', headerShown: true, title: 'Nowy trening' }} />
+      <Stack.Screen name="workout/[id]" options={{ headerShown: true, title: 'Szczegóły treningu' }} />
+      <Stack.Screen name="templates" options={{ headerShown: true, title: 'Szablony treningów' }} />
+      <Stack.Screen name="template-edit" options={{ headerShown: true, title: 'Edytuj szablon' }} />
+      <Stack.Screen name="measurements" options={{ headerShown: true, title: 'Pomiary' }} />
+    </Stack>
+  </ThemeProvider>;
 }
 
 export default function RootLayout() {
-  const scheme = useColorScheme();
   return <GestureHandlerRootView style={{ flex: 1 }}>
     <KeyboardProvider>
       <SQLiteProvider databaseName="fitflow.db" onInit={migrateDatabase}>
-        <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="progress-history" options={{ headerShown: true, title: 'Historia treningów' }} />
-            <Stack.Screen name="workout/new" options={{ presentation: 'modal', headerShown: true, title: 'Nowy trening' }} />
-            <Stack.Screen name="workout/[id]" options={{ headerShown: true, title: 'Szczegóły treningu' }} />
-            <Stack.Screen name="templates" options={{ headerShown: true, title: 'Szablony treningów' }} />
-            <Stack.Screen name="template-edit" options={{ headerShown: true, title: 'Edytuj szablon' }} />
-            <Stack.Screen name="measurements" options={{ headerShown: true, title: 'Pomiary' }} />
-          </Stack>
-        </ThemeProvider>
+        <AppThemeProvider><AppNavigation /></AppThemeProvider>
       </SQLiteProvider>
     </KeyboardProvider>
   </GestureHandlerRootView>;

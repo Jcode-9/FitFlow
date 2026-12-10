@@ -3,11 +3,12 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Pressable, Text, View } from 'react-native';
 import { Action, Card, EmptyState, Heading, Page, SectionTitle } from '@/components/ui/primitives';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette, useAppTheme } from '@/theme/app-theme-provider';
 import { listWorkouts, type WorkoutSummary } from '@/data/database';
 
 const dateLabel = (value: string) => new Intl.DateTimeFormat('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${value}T12:00:00`));
 function WorkoutCard({ workout, featured = false }: { workout: WorkoutSummary; featured?: boolean }) {
+  const c = useAppPalette();
   return <Pressable accessibilityRole="button" accessibilityLabel={`${workout.name}, ${dateLabel(workout.performed_at)}, ${workout.exercise_count} ćwiczeń`} onPress={() => router.push(`/workout/${workout.id}`)}>
     <Card style={featured ? { borderColor: c.accent, borderWidth: 1.5, padding: 20 } : undefined}>
       {featured ? <Text style={{ color: c.accent, fontWeight: '800', fontSize: 11, letterSpacing: 1 }}>OSTATNI ZAPISANY TRENING</Text> : null}
@@ -20,10 +21,19 @@ function WorkoutCard({ workout, featured = false }: { workout: WorkoutSummary; f
   </Pressable>;
 }
 export default function JournalScreen() {
+  const c = useAppPalette();
+  const { mode, toggleTheme } = useAppTheme();
   const db = useSQLiteContext(); const [workouts, setWorkouts] = useState<WorkoutSummary[]>([]); const [error, setError] = useState('');
   useFocusEffect(useCallback(() => { let active = true; listWorkouts(db).then((rows) => { if (active) { setWorkouts(rows); setError(''); } }).catch(() => active && setError('Nie udało się wczytać dziennika. Spróbuj ponownie.')); return () => { active = false; }; }, [db]));
   const [latest, ...older] = workouts;
-  return <Page><Heading eyebrow="FitFlow · dziennik" title="Twój trening." subtitle="Zapisuj swoje serie. Postępy zostają z Tobą, także offline." />
+  return <Page>
+    <View style={{ alignItems: 'flex-end' }}>
+      <Pressable accessibilityRole="switch" accessibilityLabel="Jasny motyw" accessibilityHint="Przełącza wygląd całej aplikacji" accessibilityState={{ checked: mode === 'light' }} onPress={toggleTheme} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, flexDirection: 'row', alignItems: 'center', gap: 7, opacity: pressed ? 0.75 : 1 })}>
+        <Text style={{ color: c.accent, fontSize: 20 }}>{mode === 'light' ? '☾' : '☀'}</Text>
+        <Text style={{ color: c.text, fontSize: 13, fontWeight: '700' }}>{mode === 'light' ? 'Ciemny' : 'Jasny'}</Text>
+      </Pressable>
+    </View>
+    <Heading eyebrow="FitFlow · dziennik" title="Twój trening." subtitle="Zapisuj swoje serie. Postępy zostają z Tobą, także offline." />
     <Action label="＋  Zapisz trening" onPress={() => router.push('/workout/new')} />
     <Action label="Szablony treningów" secondary onPress={() => router.push('/templates')} />
     <Pressable accessibilityRole="button" accessibilityLabel="Otwórz pomiary obwodów ciała" onPress={() => router.push('/measurements')}>

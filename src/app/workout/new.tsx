@@ -5,7 +5,7 @@ import { Alert, Pressable, Text, View, useWindowDimensions } from 'react-native'
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import Sortable from 'react-native-sortables';
 import { Action, Card, EmptyState, Field, Heading, Page, SectionTitle } from '@/components/ui/primitives';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette } from '@/theme/app-theme-provider';
 import { getExercises, getLastExerciseEntry, getWorkout, getWorkoutTemplate, listTemplates, saveWorkout, type EntryMode, type Exercise } from '@/data/database';
 import { ExerciseVisual } from '@/components/exercise-visual';
 
@@ -17,6 +17,7 @@ const defaultWorkoutName = (date: string) => `Trening siłowy - ${date.split('-'
 const blankSets = (count = 1): DraftSet[] => Array.from({ length: count }, () => ({ weight: '', reps: '8' }));
 
 export default function WorkoutForm() {
+  const c = useAppPalette();
   const db = useSQLiteContext(); const { id } = useLocalSearchParams<{ id?: string }>(); const { width: screenWidth } = useWindowDimensions();
   const scrollableRef = useAnimatedRef<Animated.ScrollView>();
   const [library, setLibrary] = useState<Exercise[]>([]); const [search, setSearch] = useState('');

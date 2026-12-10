@@ -3,9 +3,10 @@ import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { GUIDE_ASSETS } from '@/data/exercise-guide-assets';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette } from '@/theme/app-theme-provider';
 
 export function ExerciseVisual({ slug, name, size = 58 }: { slug: string | null | undefined; name: string; size?: number }) {
+  const c = useAppPalette();
   const [open, setOpen] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
   const { width, height } = useWindowDimensions();
@@ -25,7 +26,7 @@ export function ExerciseVisual({ slug, name, size = 58 }: { slug: string | null 
             <Text style={{ color: c.muted, lineHeight: 22 }}>Ilustracje: Everkinetic i Bryl Lim. FitFlow połączył trzy klatki każdego ćwiczenia w animację i przygotował podglądy. Licencja: CC BY-SA 4.0.</Text>
             <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL('https://github.com/bryllim/workout-guide/blob/main/ATTRIBUTION.md'); }}><Text style={{ color: c.accent }}>Autorzy i źródło ilustracji ↗</Text></Pressable>
             <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/'); }}><Text style={{ color: c.accent }}>Warunki licencji ↗</Text></Pressable>
-          </View> : <Image source={assets.animation} contentFit="contain" style={{ width: imageSize, height: imageSize }} accessibilityLabel={`Animacja ćwiczenia ${name}`} />}
+          </View> : <Image source={assets.animation} contentFit="contain" style={{ width: imageSize, height: imageSize, borderRadius: 12, backgroundColor: '#131A16' }} accessibilityLabel={`Animacja ćwiczenia ${name}`} />}
         </View>
       </View>
     </Modal>}

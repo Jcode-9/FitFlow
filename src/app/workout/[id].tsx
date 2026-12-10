@@ -3,10 +3,11 @@ import { Alert, Pressable, Text, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Action, Card, EmptyState, Heading, Page, SectionTitle } from '@/components/ui/primitives';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette } from '@/theme/app-theme-provider';
 import { deleteWorkout, getWorkout, type WorkoutDetail } from '@/data/database';
 import { ExerciseVisual } from '@/components/exercise-visual';
 export default function WorkoutDetails() {
+  const c = useAppPalette();
   const { id } = useLocalSearchParams<{ id: string }>(); const db = useSQLiteContext(); const [workout, setWorkout] = useState<WorkoutDetail | null>(null);
   useFocusEffect(useCallback(() => { let active = true; getWorkout(db, Number(id)).then((value) => active && setWorkout(value)).catch(() => active && setWorkout(null)); return () => { active = false; }; }, [db, id]));
   const remove = () => Alert.alert('Usunąć trening?', 'Tego działania nie można cofnąć.', [{ text: 'Anuluj', style: 'cancel' }, { text: 'Usuń', style: 'destructive', onPress: async () => { await deleteWorkout(db, Number(id)); router.back(); } }]);

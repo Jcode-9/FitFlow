@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette, useAppTheme } from '@/theme/app-theme-provider';
 import type { MonthProgress, MuscleWorkload } from '@/data/database';
 import { MuscleBodyMap } from './muscle-body-map';
 
@@ -11,6 +11,7 @@ const workoutCountLabel = (count: number) => count === 1 ? '1 trening' : count %
 const volumeLabel = (value: number) => `${value.toLocaleString('pl-PL', { maximumFractionDigits: 1 })} kg`;
 
 export function MonthCalendar({ year, month, workoutDays, selectedDate, onDayPress, compact = false }: { year: number; month: number; workoutDays: Record<string, number>; selectedDate?: string | null; onDayPress?: (date: string) => void; compact?: boolean }) {
+  const c = useAppPalette();
   const daysInMonth = new Date(year, month, 0).getDate();
   const offset = (new Date(year, month - 1, 1).getDay() + 6) % 7;
   const cells: (number | null)[] = [...Array.from({ length: offset }, () => null), ...Array.from({ length: daysInMonth }, (_, index) => index + 1)];
@@ -43,15 +44,18 @@ export function MonthSnapshot({ progress }: { progress: MonthProgress }) {
 }
 
 function Metric({ value, label }: { value: string; label: string }) {
+  const c = useAppPalette();
   return <View accessible accessibilityLabel={`${value}, ${label}`} style={{ flex: 1, minHeight: 76, justifyContent: 'center', alignItems: 'center', backgroundColor: c.surfaceRaised, borderRadius: 14, padding: 8, gap: 3 }}><Text style={{ color: c.text, fontWeight: '800', fontSize: 18 }}>{value}</Text><Text style={{ color: c.muted, fontSize: 11, textAlign: 'center' }}>{label}</Text></View>;
 }
 
 export function MuscleWorkloadCard({ muscles }: { muscles: MuscleWorkload[] }) {
+  const c = useAppPalette();
+  const { mode } = useAppTheme();
   const activeMuscles = muscles.filter((item) => item.set_equivalents > 0);
   if (!activeMuscles.length) return <Text style={{ color: c.muted }}>Brak ćwiczeń z przypisanymi mięśniami w tym miesiącu.</Text>;
   return <View style={{ gap: 12 }}>
     <MuscleBodyMap muscles={muscles} />
-    <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Jaśniejszy kolor oznacza więcej serii mięśniowych w tym miesiącu.</Text>
+    <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>{mode === 'light' ? 'Ciemniejsza zieleń' : 'Jaśniejszy kolor'} oznacza więcej serii mięśniowych w tym miesiącu.</Text>
     <Text style={{ color: c.muted, fontSize: 12 }}>Mięsień główny: 1 seria · pomocniczy: 0,5 serii</Text>
   </View>;
 }

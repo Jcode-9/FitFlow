@@ -1,4 +1,5 @@
 import type { MuscleKey } from '@/data/exercise-catalog';
+import type { AppThemeMode } from '@/constants/app-theme';
 import { bodyFront } from './front';
 import { bodyBack } from './back';
 
@@ -30,10 +31,10 @@ export const FRONT_REGIONS: BodyRegion[] = [...regions('front'),
 export const BACK_REGIONS = regions('back');
 
 // Zero is neutral grey. Positive work uses green, normalized to the busiest muscle this month.
-export function workloadColor(value: number, maximum: number) {
-  if (value <= 0) return '#A9AFB4';
+export function workloadColor(value: number, maximum: number, mode: AppThemeMode = 'dark') {
+  if (value <= 0) return mode === 'light' ? '#B5C1B8' : '#A9AFB4';
   const t = Math.min(1, value / Math.max(maximum, 1));
-  const start = [74, 109, 69];
-  const end = [168, 240, 106];
+  const start = mode === 'light' ? [159, 189, 145] : [74, 109, 69];
+  const end = mode === 'light' ? [42, 110, 53] : [168, 240, 106];
   return `rgb(${start.map((channel, index) => Math.round(channel + (end[index] - channel) * t)).join(',')})`;
 }

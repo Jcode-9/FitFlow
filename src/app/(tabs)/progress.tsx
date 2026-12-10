@@ -5,7 +5,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { Card, EmptyState, Field, Heading, Page, SectionTitle } from '@/components/ui/primitives';
 import { MonthCalendar, MonthSnapshot, MuscleWorkloadCard } from '@/components/progress/monthly';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette } from '@/theme/app-theme-provider';
 import { getExercises, getMonthProgress, type Exercise, type MonthProgress } from '@/data/database';
 import { ExerciseVisual } from '@/components/exercise-visual';
 
@@ -25,10 +25,12 @@ const pinnedExerciseMatchers = [
 const normalized = (value: string) => value.toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const isPinnedExercise = (name: string) => pinnedExerciseMatchers.findIndex((pinned) => pinned.matches.some((candidate) => normalized(name) === candidate)) >= 0;
 function ExerciseOption({ item, label, selected, onPress }: { item: Pick<ExerciseStat, 'id' | 'name'>; label?: string; selected: boolean; onPress: () => void }) {
+  const c = useAppPalette();
   return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={{ overflow: 'hidden', backgroundColor: selected ? c.accent : c.surfaceRaised, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 14 }}><Text style={{ color: selected ? c.background : c.text, fontWeight: '600' }}>{label ?? item.name}</Text></Pressable>;
 }
 
 export default function ProgressScreen() {
+  const c = useAppPalette();
   const db = useSQLiteContext(); const [monthly, setMonthly] = useState<MonthProgress | null>(null); const [stats, setStats] = useState<ExerciseStat[]>([]); const [pointsByExercise, setPointsByExercise] = useState<Record<number, Point[]>>({}); const [library, setLibrary] = useState<Exercise[]>([]); const [selected, setSelected] = useState<number | null>(null); const [monthError, setMonthError] = useState(false); const [exerciseSearch, setExerciseSearch] = useState('');
   useFocusEffect(useCallback(() => {
     let active = true; const { year, month } = getCurrentMonth();

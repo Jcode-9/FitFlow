@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { Action, Card, EmptyState, Heading, Page, SectionTitle } from '@/components/ui/primitives';
-import { palette as c } from '@/constants/app-theme';
+import { useAppPalette } from '@/theme/app-theme-provider';
 import { getCachedSuggestions, getTrainingSignals, saveCachedSuggestions, type Suggestion, type TrainingSignal } from '@/data/coach';
 
 const endpoint = (process.env.EXPO_PUBLIC_AI_API_URL ?? 'https://fitflow-ai-demo.fitflow-ai-api.workers.dev').replace(/\/$/, '');
@@ -12,6 +12,7 @@ const validSuggestions = (value: unknown): value is Suggestion[] => Array.isArra
   item.title.length <= 80 && item.reason.length <= 350 && item.action.length <= 220);
 
 export default function CoachScreen() {
+  const c = useAppPalette();
   const db = useSQLiteContext();
   const [signals, setSignals] = useState<TrainingSignal[]>([]);
   const [snapshot, setSnapshot] = useState('');
