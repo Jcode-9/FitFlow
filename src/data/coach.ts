@@ -8,6 +8,8 @@ export type TrainingSignal = {
   bestReps: number;
 };
 export type Suggestion = { title: string; reason: string; action: string };
+export type SuggestedTemplate = { name: string; exercises: { name: string; sets: number }[] };
+export type CoachPlan = { suggestions: Suggestion[]; template: SuggestedTemplate };
 type SignalRow = { performed_at: string; name: string; set_count: number; best_kg: number | null; best_reps: number };
 
 export async function getTrainingSignals(db: SQLiteDatabase): Promise<TrainingSignal[]> {
@@ -33,18 +35,21 @@ export async function getTrainingSignals(db: SQLiteDatabase): Promise<TrainingSi
   }));
 }
 
-export async function getCachedSuggestions(db: SQLiteDatabase): Promise<{ snapshot: string; suggestions: Suggestion[]; generatedAt: string } | null> {
-  const row = await db.getFirstAsync<{ snapshot: string; suggestions: string; generated_at: string }>('SELECT snapshot,suggestions,generated_at FROM ai_suggestion_cache WHERE id=1');
+export async function getCachedSuggestions(db: SQLiteDatabase): Promise<{ snapshot: string; plan: CoachPlan; generatedAt: string; templateId: number | null } | null> {
+  const row = await db.getFirstAsync<{ snapshot: string; suggestions: string; generated_at: string; template_id: number | null }>('SELECT snapshot,suggestions,generated_at,template_id FROM ai_suggestion_cache WHERE id=1');
   if (!row) return null;
   try {
-    const suggestions: unknown = JSON.parse(row.suggestions);
-    if (!Array.isArray(suggestions)) return null;
-    return { snapshot: row.snapshot, suggestions: suggestions as Suggestion[], generatedAt: row.generated_at };
+    const plan: unknown = JSON.parse(row.suggestions);
+    if (!plan || typeof plan !== 'object' || !('template' in plan)) return null;
+    return { snapshot: row.snapshot, plan: plan as CoachPlan, generatedAt: row.generated_at, templateId: row.template_id };
   } catch { return null; }
 }
 
-export async function saveCachedSuggestions(db: SQLiteDatabase, snapshot: string, suggestions: Suggestion[]) {
-  await db.runAsync(`INSERT INTO ai_suggestion_cache(id,snapshot,suggestions,generated_at) VALUES (1,?,?,?)
-    ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot,suggestions=excluded.suggestions,generated_at=excluded.generated_at`,
-    snapshot, JSON.stringify(suggestions), new Date().toISOString());
+export async function saveCachedSuggestions(db: SQLiteDatabase, snapshot: string, plan: CoachPlan) {
+  await db.runAsync(`INSERT INTO ai_suggestion_cache(id,snapshot,suggestions,generated_at,template_id) VALUES (1,?,?,?,NULL)
+    ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot,suggestions=excluded.suggestions,generated_at=excluded.generated_at,template_id=NULL`,
+    snapshot, JSON.stringify(plan), new Date().toISOString());
+}
+export async function setCachedTemplateId(db: SQLiteDatabase, id: number) {
+  await db.runAsync('UPDATE ai_suggestion_cache SET template_id=? WHERE id=1', id);
 }

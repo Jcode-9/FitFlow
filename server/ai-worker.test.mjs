@@ -3,6 +3,7 @@ import test from 'node:test';
 import worker from './ai-worker.js';
 
 const history = [{ date: '2026-12-01', exercise: 'Przysiad ze sztangą na plecach', sets: 3, bestKg: 50, bestReps: 8 }];
+const catalog = ['Przysiad ze sztangą na plecach', 'Wyciskanie sztangi leżąc', 'Martwy ciąg', 'Wiosłowanie sztangą', 'Podciąganie'];
 const request = (body) => new Request('https://fitflow.example/suggest', { method: 'POST', headers: { 'CF-Connecting-IP': '127.0.0.1' }, body: JSON.stringify(body) });
 const storage = () => {
   const values = new Map();
@@ -10,25 +11,33 @@ const storage = () => {
 };
 
 test('rejects invalid histories without calling OpenAI', async () => {
-  const result = await worker.fetch(request({ history: [{ ...history[0], bestKg: -1 }] }), { OPENAI_API_KEY: 'test', USAGE: storage() });
+  const result = await worker.fetch(request({ history: [{ ...history[0], bestKg: -1 }], catalog }), { OPENAI_API_KEY: 'test', USAGE: storage() });
   assert.equal(result.status, 400);
 });
 
 test('returns three structured suggestions and limits repeated calls', async () => {
   const oldFetch = globalThis.fetch;
-  const suggestions = Array.from({ length: 3 }, (_, index) => ({ title: `Pomysł ${index + 1}`, reason: 'W historii jest jeden trening.', action: 'Zapisz kolejną sesję.' }));
+  const suggestions = catalog.slice(0, 3).map((title) => ({ title, reason: 'W historii jest jeden trening.', action: 'Zwróć uwagę na technikę.' }));
+  const template = { name: 'Kolejny trening', exercises: catalog.slice(0, 4).map((name) => ({ name, sets: 3 })) };
   globalThis.fetch = async (_url, options) => {
     assert.equal(JSON.parse(options.body).model, 'gpt-6-luna');
     assert.equal(JSON.parse(options.body).store, false);
-    return new Response(JSON.stringify({ output: [{ content: [{ type: 'output_text', text: JSON.stringify({ suggestions }) }] }] }), { status: 200 });
+    return new Response(JSON.stringify({ output: [{ content: [{ type: 'output_text', text: JSON.stringify({ suggestions, template }) }] }] }), { status: 200 });
   };
   try {
     const env = { OPENAI_API_KEY: 'test', USAGE: storage() };
     for (let index = 0; index < 3; index++) {
-      const result = await worker.fetch(request({ history }), env);
+      const result = await worker.fetch(request({ history, catalog }), env);
       assert.equal(result.status, 200);
-      assert.deepEqual((await result.json()).suggestions, suggestions);
+      assert.deepEqual(await result.json(), { suggestions, template });
     }
-    assert.equal((await worker.fetch(request({ history }), env)).status, 429);
+    assert.equal((await worker.fetch(request({ history, catalog }), env)).status, 429);
   } finally { globalThis.fetch = oldFetch; }
+});
+
+test('rejects exercise names outside the supplied catalog', async () => {
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ output: [{ content: [{ type: 'output_text', text: JSON.stringify({ suggestions: catalog.slice(0, 3).map((title) => ({ title, reason: 'Powód', action: 'Wskazówka' })), template: { name: 'Plan', exercises: [{ name: 'Nieistniejące ćwiczenie', sets: 3 }, ...catalog.slice(0, 3).map((name) => ({ name, sets: 3 }))] } }) }] }] }), { status: 200 });
+  try { assert.equal((await worker.fetch(request({ history, catalog }), { OPENAI_API_KEY: 'test', USAGE: storage() })).status, 502); }
+  finally { globalThis.fetch = oldFetch; }
 });

@@ -119,6 +119,7 @@ export async function getWorkoutTemplate(db: SQLiteDatabase, id: number): Promis
   return { ...template, exercises };
 }
 export async function saveWorkoutTemplate(db: SQLiteDatabase, input: { id?: number; name: string; exercises: TemplateExercise[] }) {
+  let savedId: number | undefined;
   await db.withExclusiveTransactionAsync(async (tx) => {
     let templateId = input.id;
     if (templateId) { await tx.runAsync('UPDATE workout_templates SET name=?,updated_at=CURRENT_TIMESTAMP WHERE id=?', input.name.trim(), templateId); await tx.runAsync('DELETE FROM workout_template_exercises WHERE template_id=?', templateId); }
@@ -129,7 +130,10 @@ export async function saveWorkoutTemplate(db: SQLiteDatabase, input: { id?: numb
       if (!exerciseId) throw new Error('Nie udało się dodać ćwiczenia do szablonu.');
       await tx.runAsync('INSERT INTO workout_template_exercises (template_id,exercise_id,position,entry_mode,set_count) VALUES (?,?,?,?,?)', templateId, exerciseId, position, exercise.entry_mode, exercise.set_count);
     }
+    savedId = templateId;
   });
+  if (!savedId) throw new Error('Nie udało się zapisać szablonu.');
+  return savedId;
 }
 export async function deleteWorkoutTemplate(db: SQLiteDatabase, id: number) {
   await db.withExclusiveTransactionAsync(async (tx) => {

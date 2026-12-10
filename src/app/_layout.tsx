@@ -141,6 +141,10 @@ async function migrateDatabase(db: SQLiteDatabase) {
       PRAGMA user_version = 7;
     `);
   }
+  const afterSettings = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  if ((afterSettings?.user_version ?? 0) < 8) {
+    await db.execAsync('ALTER TABLE ai_suggestion_cache ADD COLUMN template_id INTEGER; PRAGMA user_version = 8;');
+  }
 }
 
 function AppNavigation() {
