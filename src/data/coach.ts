@@ -7,9 +7,9 @@ export type TrainingSignal = {
   bestKg: number | null;
   bestReps: number;
 };
-export type Suggestion = { title: string; reason: string; action: string };
 export type SuggestedTemplate = { name: string; exercises: { name: string; sets: number }[] };
-export type CoachPlan = { suggestions: Suggestion[]; template: SuggestedTemplate };
+export type CoachPlan = { template: SuggestedTemplate; reason: string };
+export type TrainingSummary = { overview: string; strengths: string[]; nextSteps: string[] };
 type SignalRow = { performed_at: string; name: string; set_count: number; best_kg: number | null; best_reps: number };
 
 export async function getTrainingSignals(db: SQLiteDatabase): Promise<TrainingSignal[]> {
@@ -49,6 +49,17 @@ export async function saveCachedSuggestions(db: SQLiteDatabase, snapshot: string
   await db.runAsync(`INSERT INTO ai_suggestion_cache(id,snapshot,suggestions,generated_at,template_id) VALUES (1,?,?,?,NULL)
     ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot,suggestions=excluded.suggestions,generated_at=excluded.generated_at,template_id=NULL`,
     snapshot, JSON.stringify(plan), new Date().toISOString());
+}
+export async function getCachedSummary(db: SQLiteDatabase): Promise<{ snapshot: string; summary: TrainingSummary; generatedAt: string } | null> {
+  const row = await db.getFirstAsync<{ snapshot: string; summary: string; generated_at: string }>('SELECT snapshot,summary,generated_at FROM ai_summary_cache WHERE id=1');
+  if (!row) return null;
+  try { return { snapshot: row.snapshot, summary: JSON.parse(row.summary) as TrainingSummary, generatedAt: row.generated_at }; }
+  catch { return null; }
+}
+export async function saveCachedSummary(db: SQLiteDatabase, snapshot: string, summary: TrainingSummary) {
+  await db.runAsync(`INSERT INTO ai_summary_cache(id,snapshot,summary,generated_at) VALUES (1,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET snapshot=excluded.snapshot,summary=excluded.summary,generated_at=excluded.generated_at`,
+    snapshot, JSON.stringify(summary), new Date().toISOString());
 }
 export async function setCachedTemplateId(db: SQLiteDatabase, id: number) {
   await db.runAsync('UPDATE ai_suggestion_cache SET template_id=? WHERE id=1', id);
