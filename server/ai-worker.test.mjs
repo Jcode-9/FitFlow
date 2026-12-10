@@ -41,3 +41,24 @@ test('rejects exercise names outside the supplied catalog', async () => {
   try { assert.equal((await worker.fetch(request({ history, catalog }), { OPENAI_API_KEY: 'test', USAGE: storage() })).status, 502); }
   finally { globalThis.fetch = oldFetch; }
 });
+
+test('accepts the complete 302-exercise catalog', async () => {
+  const oldFetch = globalThis.fetch;
+  const fullCatalog = Array.from({ length: 302 }, (_, index) => `Ćwiczenie ${index + 1}`);
+  globalThis.fetch = async () => new Response(JSON.stringify({ output: [{ content: [{ type: 'output_text', text: JSON.stringify({
+    suggestions: fullCatalog.slice(0, 3).map((title) => ({ title, reason: 'Powód', action: 'Wskazówka' })),
+    template: { name: 'Plan', exercises: fullCatalog.slice(0, 4).map((name) => ({ name, sets: 3 })) },
+  }) }] }] }), { status: 200 });
+  try { assert.equal((await worker.fetch(request({ history, catalog: fullCatalog }), { OPENAI_API_KEY: 'test', USAGE: storage() })).status, 200); }
+  finally { globalThis.fetch = oldFetch; }
+});
+
+test('keeps older app requests without a catalog working', async () => {
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (_url, options) => {
+    assert.deepEqual(JSON.parse(options.body).text.format.schema.required, ['suggestions']);
+    return new Response(JSON.stringify({ output: [{ content: [{ type: 'output_text', text: JSON.stringify({ suggestions: catalog.slice(0, 3).map((title) => ({ title, reason: 'Powód', action: 'Wskazówka' })) }) }] }] }), { status: 200 });
+  };
+  try { assert.equal((await worker.fetch(request({ history }), { OPENAI_API_KEY: 'test', USAGE: storage() })).status, 200); }
+  finally { globalThis.fetch = oldFetch; }
+});

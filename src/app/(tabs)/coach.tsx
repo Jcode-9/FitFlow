@@ -65,6 +65,7 @@ export default function CoachScreen() {
         body: JSON.stringify({ history: signals, catalog: catalog.map((item) => item.name) }), signal: controller.signal,
       });
       if (response.status === 429) throw new Error('Limit sugestii został osiągnięty. Spróbuj później.');
+      if (response.status === 400 || response.status === 413) throw new Error('Nie udało się przesłać listy ćwiczeń. Odśwież aplikację i spróbuj ponownie.');
       if (!response.ok) throw new Error('Usługa AI jest teraz niedostępna. Spróbuj później.');
       const result: unknown = await response.json();
       const names = new Set(catalog.map((item) => item.name));
