@@ -37,7 +37,8 @@ for upstream attribution per illustration.
 
 The visual assets are licensed under Creative Commons Attribution-ShareAlike
 4.0 International: https://creativecommons.org/licenses/by-sa/4.0/ .
-FitFlow resized the source PNG frames and combined them into looping GIFs,
-and created static WebP previews from the first frame. These adaptations are
+FitFlow combined all three full-resolution PNG frames into looping GIFs,
+composited animations onto the app background, and created static WebP previews
+from the first frame. These adaptations are
 distributed under the same CC BY-SA 4.0 license. The FitFlow application code
 is separately licensed as stated in `LICENSE`.

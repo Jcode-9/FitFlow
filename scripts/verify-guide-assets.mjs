@@ -17,10 +17,11 @@ for (const item of catalog) {
   assert.ok(item.primary === null || knownMuscles.has(item.primary), `Unknown muscle: ${item.slug}`);
   assert.ok(item.secondary.every((muscle) => knownMuscles.has(muscle)), `Unknown secondary muscle: ${item.slug}`);
   for (const [extension, signature] of [['gif', 'GIF89a'], ['webp', 'RIFF']]) {
-    const file = path.join(root, 'assets/images/exercises', `${item.slug}.${extension}`);
+    const name = extension === 'webp' ? `${item.slug}-poster.webp` : `${item.slug}.gif`;
+    const file = path.join(root, 'assets/images/exercises', name);
     assert.ok(fs.existsSync(file), `Missing asset: ${file}`);
     assert.equal(fs.readFileSync(file).toString('ascii', 0, signature.length), signature, `Invalid ${extension}: ${file}`);
-    assert.ok(assetsSource.includes(`'../../assets/images/exercises/${item.slug}.${extension}'`), `Missing require: ${file}`);
+    assert.ok(assetsSource.includes(`'../../assets/images/exercises/${name}'`), `Missing require: ${file}`);
   }
 }
 console.log(`Verified ${catalog.length} unique exercises with local GIFs and WebP previews.`);

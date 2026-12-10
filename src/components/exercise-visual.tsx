@@ -1,25 +1,31 @@
 import { useState } from 'react';
 import { Image } from 'expo-image';
+import * as Linking from 'expo-linking';
 import { Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { GUIDE_ASSETS } from '@/data/exercise-guide-assets';
 import { palette as c } from '@/constants/app-theme';
 
 export function ExerciseVisual({ slug, name, size = 58 }: { slug: string | null | undefined; name: string; size?: number }) {
   const [open, setOpen] = useState(false);
+  const [showCredits, setShowCredits] = useState(false);
   const { width, height } = useWindowDimensions();
   const assets = slug ? GUIDE_ASSETS[slug] : undefined;
   if (!assets) return null;
   const imageSize = Math.max(120, Math.min(width - 72, height - 220, 480));
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Pokaż animację ćwiczenia ${name}`} onPress={() => setOpen(true)} style={{ width: size, height: size, borderRadius: 12, backgroundColor: c.surfaceRaised, overflow: 'hidden' }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Pokaż animację ćwiczenia ${name}`} onPress={() => { setShowCredits(false); setOpen(true); }} style={{ width: size, height: size, borderRadius: 12, backgroundColor: c.surfaceRaised, overflow: 'hidden' }}>
       <Image source={assets.poster} contentFit="contain" style={{ width: size, height: size }} accessibilityLabel={`Ilustracja ćwiczenia ${name}`} />
     </Pressable>
     {open && <Modal visible transparent animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={{ flex: 1, justifyContent: 'center', padding: 18, backgroundColor: '#000000D9' }}>
         <View style={{ padding: 16, borderRadius: 22, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border, alignItems: 'center', gap: 12 }}>
-          <View style={{ alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 12 }}><Text style={{ color: c.text, fontSize: 18, fontWeight: '700', flex: 1 }}>{name}</Text><Pressable accessibilityRole="button" accessibilityLabel="Zamknij animację" onPress={() => setOpen(false)} hitSlop={10} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: c.text, fontSize: 26 }}>×</Text></Pressable></View>
-          <Image source={assets.animation} contentFit="contain" style={{ width: imageSize, height: imageSize }} accessibilityLabel={`Animacja ćwiczenia ${name}`} />
-          <Text style={{ color: c.muted, fontSize: 11, textAlign: 'center' }}>Ilustracje: Everkinetic i Bryl Lim · CC BY-SA 4.0</Text>
+          <View style={{ alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: 12 }}><Text style={{ color: c.text, fontSize: 18, fontWeight: '700', flex: 1 }}>{name}</Text><Pressable accessibilityRole="button" accessibilityLabel={showCredits ? 'Wróć do animacji' : 'Informacje o ilustracji'} onPress={() => setShowCredits((value) => !value)} hitSlop={10} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: c.text, fontSize: 22 }}>ⓘ</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Zamknij animację" onPress={() => setOpen(false)} hitSlop={10} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: c.text, fontSize: 26 }}>×</Text></Pressable></View>
+          {showCredits ? <View style={{ width: imageSize, minHeight: imageSize, justifyContent: 'center', gap: 14 }}>
+            <Text style={{ color: c.text, fontSize: 17, fontWeight: '700' }}>O ilustracjach</Text>
+            <Text style={{ color: c.muted, lineHeight: 22 }}>Ilustracje: Everkinetic i Bryl Lim. FitFlow połączył trzy klatki każdego ćwiczenia w animację i przygotował podglądy. Licencja: CC BY-SA 4.0.</Text>
+            <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL('https://github.com/bryllim/workout-guide/blob/main/ATTRIBUTION.md'); }}><Text style={{ color: c.accent }}>Autorzy i źródło ilustracji ↗</Text></Pressable>
+            <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/'); }}><Text style={{ color: c.accent }}>Warunki licencji ↗</Text></Pressable>
+          </View> : <Image source={assets.animation} contentFit="contain" style={{ width: imageSize, height: imageSize }} accessibilityLabel={`Animacja ćwiczenia ${name}`} />}
         </View>
       </View>
     </Modal>}
