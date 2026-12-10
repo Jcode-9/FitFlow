@@ -3,10 +3,11 @@ import { Image } from 'expo-image';
 import * as Linking from 'expo-linking';
 import { Modal, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { GUIDE_ASSETS } from '@/data/exercise-guide-assets';
-import { useAppPalette } from '@/theme/app-theme-provider';
+import { darkPalette } from '@/constants/app-theme';
+import { useAppTheme } from '@/theme/app-theme-provider';
 
 export function ExerciseVisual({ slug, name, size = 58 }: { slug: string | null | undefined; name: string; size?: number }) {
-  const c = useAppPalette();
+  const { mode, palette: c } = useAppTheme();
   const [open, setOpen] = useState(false);
   const [showCredits, setShowCredits] = useState(false);
   const { width, height } = useWindowDimensions();
@@ -14,8 +15,8 @@ export function ExerciseVisual({ slug, name, size = 58 }: { slug: string | null 
   if (!assets) return null;
   const imageSize = Math.max(120, Math.min(width - 72, height - 220, 480));
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Pokaż animację ćwiczenia ${name}`} onPress={() => { setShowCredits(false); setOpen(true); }} style={{ width: size, height: size, borderRadius: 12, backgroundColor: c.surfaceRaised, overflow: 'hidden' }}>
-      <Image source={assets.poster} contentFit="contain" style={{ width: size, height: size }} accessibilityLabel={`Ilustracja ćwiczenia ${name}`} />
+    <Pressable accessibilityRole="button" accessibilityLabel={`Pokaż animację ćwiczenia ${name}`} onPress={() => { setShowCredits(false); setOpen(true); }} style={{ width: size, height: size, borderRadius: 12, backgroundColor: mode === 'light' ? darkPalette.surface : c.surfaceRaised, overflow: 'hidden' }}>
+      <Image source={assets.poster} contentFit="contain" style={{ width: size, height: size, backgroundColor: mode === 'light' ? darkPalette.surface : c.surfaceRaised }} accessibilityLabel={`Ilustracja ćwiczenia ${name}`} />
     </Pressable>
     {open && <Modal visible transparent animationType="fade" onRequestClose={() => setOpen(false)}>
       <View style={{ flex: 1, justifyContent: 'center', padding: 18, backgroundColor: '#000000D9' }}>

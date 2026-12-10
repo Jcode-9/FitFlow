@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { SymbolView } from 'expo-symbols';
 import { Pressable, Text, View } from 'react-native';
-import { Action, Card, EmptyState, Heading, Page, SectionTitle } from '@/components/ui/primitives';
+import { Action, Card, EmptyState, Page, SectionTitle } from '@/components/ui/primitives';
 import { useAppPalette, useAppTheme } from '@/theme/app-theme-provider';
 import { listWorkouts, type WorkoutSummary } from '@/data/database';
 
@@ -27,13 +28,15 @@ export default function JournalScreen() {
   useFocusEffect(useCallback(() => { let active = true; listWorkouts(db).then((rows) => { if (active) { setWorkouts(rows); setError(''); } }).catch(() => active && setError('Nie udało się wczytać dziennika. Spróbuj ponownie.')); return () => { active = false; }; }, [db]));
   const [latest, ...older] = workouts;
   return <Page>
-    <View style={{ alignItems: 'flex-end' }}>
-      <Pressable accessibilityRole="switch" accessibilityLabel="Jasny motyw" accessibilityHint="Przełącza wygląd całej aplikacji" accessibilityState={{ checked: mode === 'light' }} onPress={toggleTheme} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface, flexDirection: 'row', alignItems: 'center', gap: 7, opacity: pressed ? 0.75 : 1 })}>
-        <Text style={{ color: c.accent, fontSize: 20 }}>{mode === 'light' ? '☾' : '☀'}</Text>
-        <Text style={{ color: c.text, fontSize: 13, fontWeight: '700' }}>{mode === 'light' ? 'Ciemny' : 'Jasny'}</Text>
-      </Pressable>
+    <View style={{ gap: 5, paddingTop: 4 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+        <Text accessibilityRole="header" accessibilityLabel="FitFlow" numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1, fontSize: 38, fontWeight: '900', letterSpacing: -1.8 }}><Text style={{ color: c.text }}>Fit</Text><Text style={{ color: c.accent }}>Flow</Text></Text>
+        <Pressable accessibilityRole="switch" accessibilityLabel="Jasny motyw" accessibilityHint="Przełącza wygląd całej aplikacji" accessibilityState={{ checked: mode === 'light' }} onPress={toggleTheme} hitSlop={6} style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: pressed ? c.surfaceRaised : 'transparent' })}>
+          <SymbolView name={mode === 'light' ? { ios: 'moon', android: 'dark_mode', web: 'dark_mode' } : { ios: 'sun.max', android: 'light_mode', web: 'light_mode' }} tintColor={c.accent} size={24} />
+        </Pressable>
+      </View>
+      <Text style={{ color: c.muted, fontSize: 14, lineHeight: 21 }}>Zapisuj swoje serie. Postępy zostają z Tobą, także offline.</Text>
     </View>
-    <Heading eyebrow="FitFlow · dziennik" title="Twój trening." subtitle="Zapisuj swoje serie. Postępy zostają z Tobą, także offline." />
     <Action label="＋  Zapisz trening" onPress={() => router.push('/workout/new')} />
     <Action label="Szablony treningów" secondary onPress={() => router.push('/templates')} />
     <Pressable accessibilityRole="button" accessibilityLabel="Otwórz pomiary obwodów ciała" onPress={() => router.push('/measurements')}>
