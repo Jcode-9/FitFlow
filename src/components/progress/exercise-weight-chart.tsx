@@ -18,7 +18,7 @@ const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() 
 const formatDate = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`;
 const formatWeight = (weight: number) => new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2 }).format(weight);
 
-export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { exerciseName: string; points: WeightPoint[]; onHoldChange?: (holding: boolean) => void }) {
+export function ExerciseWeightChart({ exerciseName, points, onInteractionChange }: { exerciseName: string; points: WeightPoint[]; onInteractionChange?: (interacting: boolean) => void }) {
   const c = useAppPalette();
   const [range, setRange] = useState<(typeof RANGES)[number]>(3);
   const [offset, setOffset] = useState(0);
@@ -27,6 +27,7 @@ export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { ex
   const [reduceMotion, setReduceMotion] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
+  const interactionActive = useRef(false);
   const touchMode = useRef<TouchMode>('none');
   const touchStart = useRef({ x: 0, y: 0 });
   const touchStartLocalX = useRef(0);
@@ -36,9 +37,9 @@ export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { ex
 
   useEffect(() => () => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
-    if (held.current) onHoldChange?.(false);
+    if (interactionActive.current) onInteractionChange?.(false);
     slide.stopAnimation();
-  }, [onHoldChange, slide]);
+  }, [onInteractionChange, slide]);
 
   useEffect(() => {
     let active = true;
@@ -81,10 +82,16 @@ export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { ex
     return { plotted, scale, dateTicks, label, workoutCount };
   }, [offset, points, range, width]);
 
+  const setInteraction = (active: boolean) => {
+    if (interactionActive.current !== active) {
+      interactionActive.current = active;
+      onInteractionChange?.(active);
+    }
+  };
   const finishHold = () => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = null;
-    if (held.current) onHoldChange?.(false);
+    setInteraction(false);
     held.current = false;
     touchMode.current = 'none';
     setActiveIndex(null);
@@ -156,9 +163,10 @@ export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { ex
           return horizontal;
         }}
         onResponderGrant={() => {
+          if (touchMode.current === 'swipe') { setInteraction(true); return; }
           if (touchMode.current !== 'point') return;
           const index = nearest(touchStartLocalX.current);
-          holdTimer.current = setTimeout(() => { held.current = true; onHoldChange?.(true); setActiveIndex(index); }, 250);
+          holdTimer.current = setTimeout(() => { held.current = true; setInteraction(true); setActiveIndex(index); }, 250);
         }}
         onResponderMove={(event) => {
           const { dx, dy } = horizontalDistance(event);
@@ -168,6 +176,7 @@ export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { ex
             if (holdTimer.current) clearTimeout(holdTimer.current);
             holdTimer.current = null;
             touchMode.current = 'swipe';
+            setInteraction(true);
             if (!reduceMotion) slide.setValue(Math.max(-width * 0.3, Math.min(width * 0.3, dx * 0.55)));
           } else if (held.current) setActiveIndex(nearest(Math.max(0, Math.min(width, touchStartLocalX.current + dx))));
         }}
