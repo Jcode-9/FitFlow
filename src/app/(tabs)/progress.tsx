@@ -31,7 +31,7 @@ function ExerciseOption({ item, label, selected, onPress }: { item: Pick<Exercis
 
 export default function ProgressScreen() {
   const c = useAppPalette();
-  const db = useSQLiteContext(); const [monthly, setMonthly] = useState<MonthProgress | null>(null); const [stats, setStats] = useState<ExerciseStat[]>([]); const [pointsByExercise, setPointsByExercise] = useState<Record<number, Point[]>>({}); const [library, setLibrary] = useState<Exercise[]>([]); const [selected, setSelected] = useState<number | null>(null); const [monthError, setMonthError] = useState(false); const [exerciseSearch, setExerciseSearch] = useState('');
+  const db = useSQLiteContext(); const [monthly, setMonthly] = useState<MonthProgress | null>(null); const [stats, setStats] = useState<ExerciseStat[]>([]); const [pointsByExercise, setPointsByExercise] = useState<Record<number, Point[]>>({}); const [library, setLibrary] = useState<Exercise[]>([]); const [selected, setSelected] = useState<number | null>(null); const [monthError, setMonthError] = useState(false); const [exerciseSearch, setExerciseSearch] = useState(''); const [chartHeld, setChartHeld] = useState(false);
   useFocusEffect(useCallback(() => {
     let active = true; const { year, month } = getCurrentMonth();
     getMonthProgress(db, year, month).then((value) => { if (active) { setMonthly(value); setMonthError(false); } }).catch(() => active && setMonthError(true));
@@ -57,7 +57,7 @@ export default function ProgressScreen() {
   const current = stats.find((item) => item.id === selected);
   const { year, month } = getCurrentMonth(); const heading = monthLabel(year, month);
 
-  return <Page><Heading eyebrow="Analiza" title="Małe kroki. Siła." subtitle="Zobacz regularność treningów i rozkład pracy mięśni." />
+  return <Page scrollEnabled={!chartHeld}><Heading eyebrow="Analiza" title="Małe kroki. Siła." subtitle="Zobacz regularność treningów i rozkład pracy mięśni." />
     <Pressable accessibilityRole="button" accessibilityLabel={`Otwórz pełny kalendarz treningów. ${heading}`} onPress={() => router.push('/progress-history')}>
       <Card><View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}><SectionTitle title={heading} /><Text style={{ color: c.accent, fontSize: 12, fontWeight: '700' }}>Pełny kalendarz ›</Text></View>{monthly ? <MemoMonthCalendar year={year} month={month} workoutDays={monthly.workout_days} compact /> : null}</Card>
     </Pressable>
@@ -87,7 +87,7 @@ export default function ProgressScreen() {
           <ExerciseVisual slug={library.find((item) => item.id === current.id)?.guide_slug} name={current.name} size={56} />
           <View style={{ flex: 1 }}><SectionTitle title={current.name} /></View>
         </View>
-        <ExerciseWeightChart key={current.id} exerciseName={current.name} points={points} />
+        <ExerciseWeightChart key={current.id} exerciseName={current.name} points={points} onHoldChange={setChartHeld} />
         <Text style={{ color: c.muted, fontSize: 12 }}>Sam większy ciężar nie przesądza o postępie — uwzględnij też powtórzenia i jakość wykonania.</Text>
       </Card> : <EmptyState title="Brak historii ciężaru" body="Wybierz ćwiczenie z zapisanym ciężarem albo zapisz jego pierwszą serię, aby zobaczyć wykres." />}
     </>}

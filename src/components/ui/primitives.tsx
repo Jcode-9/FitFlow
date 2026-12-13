@@ -18,11 +18,11 @@ function createSortableScrollView(scrollableRef: AnimatedRef<Animated.ScrollView
   });
 }
 
-export function Page({ children, scrollableRef }: PropsWithChildren<{ scrollableRef?: AnimatedRef<Animated.ScrollView> }>) {
+export function Page({ children, scrollableRef, scrollEnabled = true }: PropsWithChildren<{ scrollableRef?: AnimatedRef<Animated.ScrollView>; scrollEnabled?: boolean }>) {
   const s = useStyles();
   const ScrollViewComponent = useMemo(() => scrollableRef ? createSortableScrollView(scrollableRef) : undefined, [scrollableRef]);
 
-  return <SafeAreaView style={s.safe}><KeyboardAwareScrollView ScrollViewComponent={ScrollViewComponent} style={s.scroll} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" bottomOffset={28} extraKeyboardSpace={32}>{children}</KeyboardAwareScrollView></SafeAreaView>;
+  return <SafeAreaView style={s.safe}><KeyboardAwareScrollView ScrollViewComponent={ScrollViewComponent} scrollEnabled={scrollEnabled} style={s.scroll} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" bottomOffset={28} extraKeyboardSpace={32}>{children}</KeyboardAwareScrollView></SafeAreaView>;
 }
 export function Heading({ eyebrow, title, subtitle }: { eyebrow?: string; title: string; subtitle?: string }) { const s = useStyles(); return <View style={s.heading}>{eyebrow ? <Text style={s.eyebrow}>{eyebrow.toUpperCase()}</Text> : null}<Text accessibilityRole="header" style={s.title}>{title}</Text>{subtitle ? <Text style={s.subtitle}>{subtitle}</Text> : null}</View>; }
 export function Card({ children, style }: PropsWithChildren<{ style?: object }>) { const s = useStyles(); return <View style={[s.card, style]}>{children}</View>; }

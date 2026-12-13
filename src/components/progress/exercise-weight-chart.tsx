@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useRef, useState } from 'react';
-import { Pressable, Text, View, type GestureResponderEvent } from 'react-native';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Easing, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { useAppPalette } from '@/theme/app-theme-provider';
 import { weightScale } from '@/components/progress/chart-scale';
@@ -18,16 +18,33 @@ const dateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() 
 const formatDate = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`;
 const formatWeight = (weight: number) => new Intl.NumberFormat('pl-PL', { maximumFractionDigits: 2 }).format(weight);
 
-export function ExerciseWeightChart({ exerciseName, points }: { exerciseName: string; points: WeightPoint[] }) {
+export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { exerciseName: string; points: WeightPoint[]; onHoldChange?: (holding: boolean) => void }) {
   const c = useAppPalette();
   const [range, setRange] = useState<(typeof RANGES)[number]>(3);
   const [offset, setOffset] = useState(0);
   const [width, setWidth] = useState(300);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
   const touchMode = useRef<TouchMode>('none');
   const touchStart = useRef({ x: 0, y: 0 });
+  const touchStartLocalX = useRef(0);
+  const [slide] = useState(() => new Animated.Value(0));
+  const transitioning = useRef(false);
+
+  useEffect(() => () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    if (held.current) onHoldChange?.(false);
+    slide.stopAnimation();
+  }, [onHoldChange, slide]);
+
+  useEffect(() => {
+    let active = true;
+    void AccessibilityInfo.isReduceMotionEnabled().then((enabled) => { if (active) setReduceMotion(enabled); });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    return () => { active = false; subscription.remove(); };
+  }, []);
 
   const chart = useMemo(() => {
     const now = new Date();
@@ -66,19 +83,35 @@ export function ExerciseWeightChart({ exerciseName, points }: { exerciseName: st
   const finishHold = () => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
     holdTimer.current = null;
+    if (held.current) onHoldChange?.(false);
     held.current = false;
     touchMode.current = 'none';
     setActiveIndex(null);
   };
   const nearest = (x: number) => chart.plotted.reduce((best, point, index) => Math.abs(point.x - x) < Math.abs(chart.plotted[best].x - x) ? index : best, 0);
-  const shift = (direction: number) => { finishHold(); setOffset((value) => Math.max(0, value + direction)); };
-  const selectPeriod = (months: (typeof RANGES)[number]) => { finishHold(); setRange(months); setOffset(0); };
-  const rememberTouch = (event: GestureResponderEvent) => { touchStart.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }; };
+  const resetSlide = () => { if (reduceMotion) slide.setValue(0); else Animated.spring(slide, { toValue: 0, speed: 20, bounciness: 3, useNativeDriver: true }).start(); };
+  const shift = (direction: number) => {
+    finishHold();
+    if (transitioning.current) return;
+    if (direction < 0 && offset === 0) { resetSlide(); return; }
+    if (reduceMotion) { setOffset((value) => Math.max(0, value + direction)); return; }
+    transitioning.current = true;
+    const distance = Math.min(width * 0.42, 140);
+    Animated.timing(slide, { toValue: direction * distance, duration: 135, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
+      if (!finished) { transitioning.current = false; return; }
+      setOffset((value) => Math.max(0, value + direction));
+      slide.setValue(-direction * distance);
+      requestAnimationFrame(() => Animated.timing(slide, { toValue: 0, duration: 230, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => { transitioning.current = false; }));
+    });
+  };
+  const selectPeriod = (months: (typeof RANGES)[number]) => { finishHold(); slide.stopAnimation(); slide.setValue(0); transitioning.current = false; setRange(months); setOffset(0); };
+  const rememberTouch = (event: GestureResponderEvent) => { touchStart.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }; touchStartLocalX.current = event.nativeEvent.locationX; };
   const horizontalDistance = (event: GestureResponderEvent) => ({
     dx: event.nativeEvent.pageX - touchStart.current.x,
     dy: event.nativeEvent.pageY - touchStart.current.y,
   });
   const active = activeIndex === null ? null : chart.plotted[activeIndex];
+  const plotOpacity = slide.interpolate({ inputRange: [-Math.max(width * 0.42, 1), 0, Math.max(width * 0.42, 1)], outputRange: [0.35, 1, 0.35], extrapolate: 'clamp' });
 
   return <View style={{ gap: 12 }}>
     <View style={{ flexDirection: 'row', gap: 7 }} accessibilityRole="radiogroup" accessibilityLabel="Zakres wykresu ciężaru">
@@ -89,17 +122,19 @@ export function ExerciseWeightChart({ exerciseName, points }: { exerciseName: st
       <Text style={{ color: c.text, fontSize: 12, fontWeight: '600', textAlign: 'center', flex: 1 }} numberOfLines={1}>{chart.label}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={`Następne ${range} miesięcy`} accessibilityState={{ disabled: offset === 0 }} disabled={offset === 0} onPress={() => shift(-1)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised, opacity: offset === 0 ? 0.4 : 1 }}><Text style={{ color: c.text, fontSize: 24 }}>›</Text></Pressable>
     </View>
-    <View style={{ minHeight: 48, justifyContent: 'center' }}>
-      {active ? <View style={{ position: 'absolute', left: Math.max(0, Math.min(width - 116, active.x - 58)), width: 116, minHeight: 44, borderRadius: 10, backgroundColor: c.accent, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5 }}><Text style={{ color: c.background, fontWeight: '800', fontSize: 13 }}>{formatWeight(active.weight)} kg</Text><Text style={{ color: c.background, fontSize: 10 }}>{formatDate(active.date)}</Text></View> : <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Przytrzymaj punkt, aby sprawdzić ciężar. Przesuń wykres w bok, aby zmienić okres.</Text>}
-    </View>
-    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ width: '100%', minHeight: chart.plotted.length ? HEIGHT : 180 }} accessible={chart.plotted.length > 0} accessibilityRole={chart.plotted.length ? 'adjustable' : undefined} accessibilityLabel={chart.plotted.length ? `Wykres ciężaru: ${exerciseName}. ${chart.label}. ${chart.workoutCount} treningów. ${active ? `${formatDate(active.date)}: ${formatWeight(active.weight)} kg` : 'Przytrzymaj punkt i przesuwaj palec, aby sprawdzić ciężar. Przesuń poziomo, aby zmienić okres.'}` : undefined} accessibilityActions={chart.plotted.length ? [{ name: 'increment', label: 'Następny punkt' }, { name: 'decrement', label: 'Poprzedni punkt' }] : undefined} onAccessibilityAction={(event) => { const delta = event.nativeEvent.actionName === 'increment' ? 1 : -1; setActiveIndex((value) => Math.min(chart.plotted.length - 1, Math.max(0, (value ?? (delta > 0 ? -1 : chart.plotted.length)) + delta))); }}>
+    <View style={{ overflow: 'hidden', minHeight: 48 + 12 + HEIGHT }}>
+      <Animated.View style={{ gap: 12, opacity: plotOpacity, transform: [{ translateX: slide }] }}>
+        <View style={{ minHeight: 48, justifyContent: 'center' }}>
+          {active ? <View style={{ position: 'absolute', left: Math.max(0, Math.min(width - 116, active.x - 58)), width: 116, minHeight: 44, borderRadius: 10, backgroundColor: c.accent, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5 }}><Text style={{ color: c.background, fontWeight: '800', fontSize: 13 }}>{formatWeight(active.weight)} kg</Text><Text style={{ color: c.background, fontSize: 10 }}>{formatDate(active.date)}</Text></View> : <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Przytrzymaj punkt, aby sprawdzić ciężar. Przesuń wykres w prawo, aby cofnąć okres.</Text>}
+        </View>
+        <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ width: '100%', minHeight: HEIGHT }} accessible={chart.plotted.length > 0} accessibilityRole={chart.plotted.length ? 'adjustable' : undefined} accessibilityLabel={chart.plotted.length ? `Wykres ciężaru: ${exerciseName}. ${chart.label}. ${chart.workoutCount} treningów. ${active ? `${formatDate(active.date)}: ${formatWeight(active.weight)} kg` : 'Przytrzymaj punkt i przesuwaj palec, aby sprawdzić ciężar. Przesuń w prawo, aby cofnąć okres.'}` : undefined} accessibilityActions={chart.plotted.length ? [{ name: 'increment', label: 'Następny punkt' }, { name: 'decrement', label: 'Poprzedni punkt' }] : undefined} onAccessibilityAction={(event) => { const delta = event.nativeEvent.actionName === 'increment' ? 1 : -1; setActiveIndex((value) => Math.min(chart.plotted.length - 1, Math.max(0, (value ?? (delta > 0 ? -1 : chart.plotted.length)) + delta))); }}>
       {chart.plotted.length && chart.scale ? <Svg width={width} height={HEIGHT}>
         {chart.scale.ticks.map((weight) => { const y = BOTTOM - ((weight - chart.scale!.minimum) / (chart.scale!.maximum - chart.scale!.minimum)) * (BOTTOM - TOP); return <Fragment key={weight}><Line x1={LEFT} y1={y} x2={width - RIGHT} y2={y} stroke={c.border} strokeWidth="1" /><SvgText x={LEFT - 7} y={y + 4} textAnchor="end" fill={c.muted} fontSize="10">{formatWeight(weight)}</SvgText></Fragment>; })}
         {chart.dateTicks.map((tick) => <SvgText key={tick.label} x={tick.x} y={HEIGHT - 8} textAnchor="middle" fill={c.muted} fontSize="10">{tick.label}</SvgText>)}
         <Polyline points={chart.plotted.map((point) => `${point.x},${point.y}`).join(' ')} fill="none" stroke={c.accent} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         {chart.plotted.map((point) => <Circle key={point.date} cx={point.x} cy={point.y} r={active?.date === point.date ? 6 : 4} fill={c.accent} stroke={c.surface} strokeWidth="1.5" />)}
         {active ? <Line x1={active.x} y1={active.y} x2={active.x} y2={BOTTOM} stroke={c.accent} strokeWidth="1" strokeDasharray="4 4" /> : null}
-      </Svg> : <View style={{ minHeight: 180, borderRadius: 14, backgroundColor: c.surfaceRaised, alignItems: 'center', justifyContent: 'center', padding: 18 }}><Text style={{ color: c.text, fontWeight: '700', textAlign: 'center' }}>Brak dostępnych danych</Text><Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 5 }}>Przesuń wykres lub wybierz inny okres.</Text></View>}
+      </Svg> : <View style={{ minHeight: HEIGHT, borderRadius: 14, backgroundColor: c.surfaceRaised, alignItems: 'center', justifyContent: 'center', padding: 18 }}><Text style={{ color: c.text, fontWeight: '700', textAlign: 'center' }}>Brak dostępnych danych</Text><Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 5 }}>Przesuń wykres lub wybierz inny okres.</Text></View>}
       <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }} accessible={false}
         onTouchStart={rememberTouch}
         onStartShouldSetResponder={(event) => {
@@ -114,29 +149,34 @@ export function ExerciseWeightChart({ exerciseName, points }: { exerciseName: st
           if (horizontal) touchMode.current = 'swipe';
           return horizontal;
         }}
-        onResponderGrant={(event) => {
+        onResponderGrant={() => {
           if (touchMode.current !== 'point') return;
-          const index = nearest(event.nativeEvent.locationX);
-          holdTimer.current = setTimeout(() => { held.current = true; setActiveIndex(index); }, 250);
+          const index = nearest(touchStartLocalX.current);
+          holdTimer.current = setTimeout(() => { held.current = true; onHoldChange?.(true); setActiveIndex(index); }, 250);
         }}
         onResponderMove={(event) => {
-          if (touchMode.current !== 'point') return;
           const { dx, dy } = horizontalDistance(event);
+          if (touchMode.current === 'swipe') { if (!reduceMotion) slide.setValue(Math.max(-width * 0.3, Math.min(width * 0.3, dx * 0.55))); return; }
+          if (touchMode.current !== 'point') return;
           if (!held.current && Math.abs(dx) > 25 && Math.abs(dx) > Math.abs(dy) * 1.5) {
             if (holdTimer.current) clearTimeout(holdTimer.current);
             holdTimer.current = null;
             touchMode.current = 'swipe';
-          } else if (held.current) setActiveIndex(nearest(event.nativeEvent.locationX));
+            if (!reduceMotion) slide.setValue(Math.max(-width * 0.3, Math.min(width * 0.3, dx * 0.55)));
+          } else if (held.current) setActiveIndex(nearest(Math.max(0, Math.min(width, touchStartLocalX.current + dx))));
         }}
         onResponderRelease={(event) => {
           const wasSwipe = touchMode.current === 'swipe';
           const { dx, dy } = horizontalDistance(event);
           finishHold();
-          if (wasSwipe && Math.abs(dx) >= Math.max(45, width * 0.16) && Math.abs(dx) > Math.abs(dy) * 1.5) setOffset((value) => Math.max(0, value + (dx < 0 ? 1 : -1)));
+          if (wasSwipe && Math.abs(dx) >= Math.max(45, width * 0.16) && Math.abs(dx) > Math.abs(dy) * 1.5) shift(dx > 0 ? 1 : -1);
+          else if (wasSwipe) resetSlide();
         }}
-        onResponderTerminate={finishHold}
+        onResponderTerminate={() => { finishHold(); resetSlide(); }}
         onResponderTerminationRequest={() => !held.current && touchMode.current !== 'swipe'}
       />
+        </View>
+      </Animated.View>
     </View>
     {chart.plotted.length ? <Text style={{ color: c.muted, fontSize: 12 }}>Treningów: {chart.workoutCount} · najwyższy ciężar: {formatWeight(Math.max(0, ...chart.plotted.map((point) => point.weight)))} kg. Każdy punkt pokazuje najwyższy ciężar z danego dnia.</Text> : null}
   </View>;
