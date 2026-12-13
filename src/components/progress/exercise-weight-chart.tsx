@@ -31,7 +31,8 @@ export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { ex
   const touchStart = useRef({ x: 0, y: 0 });
   const touchStartLocalX = useRef(0);
   const [slide] = useState(() => new Animated.Value(0));
-  const transitioning = useRef(false);
+  const offsetRef = useRef(0);
+  const transitionId = useRef(0);
 
   useEffect(() => () => {
     if (holdTimer.current) clearTimeout(holdTimer.current);
@@ -92,19 +93,24 @@ export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { ex
   const resetSlide = () => { if (reduceMotion) slide.setValue(0); else Animated.spring(slide, { toValue: 0, speed: 20, bounciness: 3, useNativeDriver: true }).start(); };
   const shift = (direction: number) => {
     finishHold();
-    if (transitioning.current) return;
-    if (direction < 0 && offset === 0) { resetSlide(); return; }
-    if (reduceMotion) { setOffset((value) => Math.max(0, value + direction)); return; }
-    transitioning.current = true;
+    const target = Math.max(0, offsetRef.current + direction);
+    if (target === offsetRef.current) { resetSlide(); return; }
+    const id = ++transitionId.current;
+    slide.stopAnimation();
+    if (reduceMotion) { offsetRef.current = target; setOffset(target); slide.setValue(0); return; }
     const distance = Math.min(width * 0.42, 140);
     Animated.timing(slide, { toValue: direction * distance, duration: 135, easing: Easing.in(Easing.cubic), useNativeDriver: true }).start(({ finished }) => {
-      if (!finished) { transitioning.current = false; return; }
-      setOffset((value) => Math.max(0, value + direction));
+      if (!finished || id !== transitionId.current) return;
+      offsetRef.current = target;
+      setOffset(target);
       slide.setValue(-direction * distance);
-      requestAnimationFrame(() => Animated.timing(slide, { toValue: 0, duration: 230, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(() => { transitioning.current = false; }));
+      requestAnimationFrame(() => {
+        if (id !== transitionId.current) return;
+        Animated.timing(slide, { toValue: 0, duration: 230, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+      });
     });
   };
-  const selectPeriod = (months: (typeof RANGES)[number]) => { finishHold(); slide.stopAnimation(); slide.setValue(0); transitioning.current = false; setRange(months); setOffset(0); };
+  const selectPeriod = (months: (typeof RANGES)[number]) => { finishHold(); transitionId.current += 1; slide.stopAnimation(); slide.setValue(0); offsetRef.current = 0; setRange(months); setOffset(0); };
   const rememberTouch = (event: GestureResponderEvent) => { touchStart.current = { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }; touchStartLocalX.current = event.nativeEvent.locationX; };
   const horizontalDistance = (event: GestureResponderEvent) => ({
     dx: event.nativeEvent.pageX - touchStart.current.x,
@@ -125,9 +131,9 @@ export function ExerciseWeightChart({ exerciseName, points, onHoldChange }: { ex
     <View style={{ overflow: 'hidden', minHeight: 48 + 12 + HEIGHT }}>
       <Animated.View style={{ gap: 12, opacity: plotOpacity, transform: [{ translateX: slide }] }}>
         <View style={{ minHeight: 48, justifyContent: 'center' }}>
-          {active ? <View style={{ position: 'absolute', left: Math.max(0, Math.min(width - 116, active.x - 58)), width: 116, minHeight: 44, borderRadius: 10, backgroundColor: c.accent, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5 }}><Text style={{ color: c.background, fontWeight: '800', fontSize: 13 }}>{formatWeight(active.weight)} kg</Text><Text style={{ color: c.background, fontSize: 10 }}>{formatDate(active.date)}</Text></View> : <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Przytrzymaj punkt, aby sprawdzić ciężar. Przesuń wykres w prawo, aby cofnąć okres.</Text>}
+          {active ? <View style={{ position: 'absolute', left: Math.max(0, Math.min(width - 116, active.x - 58)), width: 116, minHeight: 44, borderRadius: 10, backgroundColor: c.accent, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5 }}><Text style={{ color: c.background, fontWeight: '800', fontSize: 13 }}>{formatWeight(active.weight)} kg</Text><Text style={{ color: c.background, fontSize: 10 }}>{formatDate(active.date)}</Text></View> : <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Przytrzymaj punkt: ciężar. Przesuń w prawo: starsze · w lewo: nowsze.</Text>}
         </View>
-        <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ width: '100%', minHeight: HEIGHT }} accessible={chart.plotted.length > 0} accessibilityRole={chart.plotted.length ? 'adjustable' : undefined} accessibilityLabel={chart.plotted.length ? `Wykres ciężaru: ${exerciseName}. ${chart.label}. ${chart.workoutCount} treningów. ${active ? `${formatDate(active.date)}: ${formatWeight(active.weight)} kg` : 'Przytrzymaj punkt i przesuwaj palec, aby sprawdzić ciężar. Przesuń w prawo, aby cofnąć okres.'}` : undefined} accessibilityActions={chart.plotted.length ? [{ name: 'increment', label: 'Następny punkt' }, { name: 'decrement', label: 'Poprzedni punkt' }] : undefined} onAccessibilityAction={(event) => { const delta = event.nativeEvent.actionName === 'increment' ? 1 : -1; setActiveIndex((value) => Math.min(chart.plotted.length - 1, Math.max(0, (value ?? (delta > 0 ? -1 : chart.plotted.length)) + delta))); }}>
+        <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ width: '100%', minHeight: HEIGHT }} accessible={chart.plotted.length > 0} accessibilityRole={chart.plotted.length ? 'adjustable' : undefined} accessibilityLabel={chart.plotted.length ? `Wykres ciężaru: ${exerciseName}. ${chart.label}. ${chart.workoutCount} treningów. ${active ? `${formatDate(active.date)}: ${formatWeight(active.weight)} kg` : 'Przytrzymaj punkt i przesuwaj palec, aby sprawdzić ciężar. Przesuń w prawo, aby zobaczyć starszy okres; w lewo, aby wrócić do nowszego.'}` : undefined} accessibilityActions={chart.plotted.length ? [{ name: 'increment', label: 'Następny punkt' }, { name: 'decrement', label: 'Poprzedni punkt' }] : undefined} onAccessibilityAction={(event) => { const delta = event.nativeEvent.actionName === 'increment' ? 1 : -1; setActiveIndex((value) => Math.min(chart.plotted.length - 1, Math.max(0, (value ?? (delta > 0 ? -1 : chart.plotted.length)) + delta))); }}>
       {chart.plotted.length && chart.scale ? <Svg width={width} height={HEIGHT}>
         {chart.scale.ticks.map((weight) => { const y = BOTTOM - ((weight - chart.scale!.minimum) / (chart.scale!.maximum - chart.scale!.minimum)) * (BOTTOM - TOP); return <Fragment key={weight}><Line x1={LEFT} y1={y} x2={width - RIGHT} y2={y} stroke={c.border} strokeWidth="1" /><SvgText x={LEFT - 7} y={y + 4} textAnchor="end" fill={c.muted} fontSize="10">{formatWeight(weight)}</SvgText></Fragment>; })}
         {chart.dateTicks.map((tick) => <SvgText key={tick.label} x={tick.x} y={HEIGHT - 8} textAnchor="middle" fill={c.muted} fontSize="10">{tick.label}</SvgText>)}
