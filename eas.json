@@ -2,6 +2,10 @@
   "build": {
     "preview": {
       "distribution": "internal",
+      "env": {
+        "EAS_BUILD_DISABLE_MAVEN_CACHE": "1",
+        "GRADLE_USER_HOME": "/tmp/fitflow-gradle-home"
+      },
       "android": {
         "buildType": "apk"
       }
