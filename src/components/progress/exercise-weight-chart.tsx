@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, PanResponder, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
+import { AccessibilityInfo, Animated, Easing, PanResponder, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { weightScale } from '@/components/progress/chart-scale';
 import { useAppPalette } from '@/theme/app-theme-provider';
@@ -120,6 +120,7 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
   const [slide] = useState(() => new Animated.Value(0));
   const offsetRef = useRef(0);
   const gesture = useRef({ offset: 0, width: 0 });
+  const slidePosition = useRef(0);
   const animating = useRef(false);
   const holding = useRef(false);
   const interactionActive = useRef(false);
@@ -150,6 +151,7 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
   useLayoutEffect(() => {
     offsetRef.current = offset;
     slide.setValue(0);
+    slidePosition.current = 0;
     animating.current = false;
   }, [offset, range, width, slide]);
 
@@ -160,11 +162,12 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
     animating.current = true;
     const complete = () => {
       if (target !== start) { offsetRef.current = target; setOffset(target); }
-      else { slide.setValue(0); animating.current = false; }
+      else { slide.setValue(0); slidePosition.current = 0; animating.current = false; }
       setInteraction(false);
     };
     if (reduceMotion || !width) { complete(); return; }
-    Animated.timing(slide, { toValue: distance, duration: 190, useNativeDriver: true }).start(({ finished }) => { if (finished) complete(); else { animating.current = false; setInteraction(false); } });
+    const remaining = Math.min(1, Math.abs(distance - slidePosition.current) / width);
+    Animated.timing(slide, { toValue: distance, duration: Math.round(100 + 150 * remaining), easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(({ finished }) => { if (finished) complete(); else { animating.current = false; setInteraction(false); } });
   }, [maxOffset, reduceMotion, setInteraction, slide, width]);
   // The responder callbacks read refs only when a touch event occurs.
   // eslint-disable-next-line react-hooks/refs
@@ -175,7 +178,8 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
       const { offset: start, width: size } = gesture.current;
       const min = start > 0 ? -size : 0;
       const max = start < maxOffset ? size : 0;
-      slide.setValue(Math.max(min, Math.min(max, state.dx)));
+      slidePosition.current = Math.max(min, Math.min(max, state.dx));
+      slide.setValue(slidePosition.current);
     },
     onPanResponderRelease: (_, state) => {
       const threshold = Math.min(60, gesture.current.width * 0.18);
