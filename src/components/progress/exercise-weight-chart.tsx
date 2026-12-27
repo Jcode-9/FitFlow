@@ -1,5 +1,5 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, FlatList, Pressable, Text, View, type GestureResponderEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, PanResponder, Pressable, Text, View, type GestureResponderEvent } from 'react-native';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { weightScale } from '@/components/progress/chart-scale';
 import { useAppPalette } from '@/theme/app-theme-provider';
@@ -76,7 +76,7 @@ const WeightChartPage = memo(function WeightChartPage({ chart, width, exerciseNa
 
   return <View style={{ width, gap: 12 }} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}>
     <View style={{ minHeight: 48, justifyContent: 'center' }}>
-      {active ? <View style={{ position: 'absolute', left: Math.max(0, Math.min(width - 116, active.x - 58)), width: 116, minHeight: 44, borderRadius: 10, backgroundColor: c.accent, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5 }}><Text style={{ color: c.background, fontWeight: '800', fontSize: 13 }}>{formatWeight(active.weight)} kg</Text><Text style={{ color: c.background, fontSize: 10 }}>{formatDate(active.date)}</Text></View> : <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Przytrzymaj punkt: ciężar. Przesuń w prawo: starsze · w lewo: nowsze.</Text>}
+      {active ? <View style={{ position: 'absolute', left: Math.max(0, Math.min(width - 116, active.x - 58)), width: 116, minHeight: 44, borderRadius: 10, backgroundColor: c.accent, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5 }}><Text style={{ color: c.background, fontWeight: '800', fontSize: 13 }}>{formatWeight(active.weight)} kg</Text><Text style={{ color: c.background, fontSize: 10 }}>{formatDate(active.date)}</Text></View> : <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Przytrzymaj punkt: ciężar. Przesuń w lewo: starsze · w prawo: nowsze.</Text>}
     </View>
     <View style={{ width, height: HEIGHT }} accessible={interactive && chart.plotted.length > 0} accessibilityRole={interactive && chart.plotted.length ? 'adjustable' : undefined} accessibilityLabel={interactive && chart.plotted.length ? `Wykres ciężaru: ${exerciseName}. ${chart.label}. ${chart.workoutCount} treningów. ${active ? `${formatDate(active.date)}: ${formatWeight(active.weight)} kg` : 'Przytrzymaj punkt i przesuwaj palcem, aby sprawdzić ciężar. Przesuń w prawo, aby zobaczyć starszy okres; w lewo, aby wrócić do nowszego.'}` : undefined} accessibilityActions={interactive && chart.plotted.length ? [{ name: 'increment', label: 'Następny punkt' }, { name: 'decrement', label: 'Poprzedni punkt' }] : undefined} onAccessibilityAction={(event) => { const delta = event.nativeEvent.actionName === 'increment' ? 1 : -1; setActiveIndex((value) => Math.min(chart.plotted.length - 1, Math.max(0, (value ?? (delta > 0 ? -1 : chart.plotted.length)) + delta))); }}>
       {chart.plotted.length && chart.scale ? <Svg width={width} height={HEIGHT}>
@@ -116,9 +116,12 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
   const [range, setRange] = useState<Range>(3);
   const [offset, setOffset] = useState(0);
   const [width, setWidth] = useState(0);
-  const [held, setHeld] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
-  const listRef = useRef<FlatList<number>>(null);
+  const [slide] = useState(() => new Animated.Value(0));
+  const offsetRef = useRef(0);
+  const gesture = useRef({ offset: 0, width: 0 });
+  const animating = useRef(false);
+  const holding = useRef(false);
   const interactionActive = useRef(false);
 
   useEffect(() => {
@@ -134,7 +137,7 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
       onInteractionChange?.(active);
     }
   }, [onInteractionChange]);
-  const onHoldChange = useCallback((isHeld: boolean) => { setHeld(isHeld); setInteraction(isHeld); }, [setInteraction]);
+  const onHoldChange = useCallback((isHeld: boolean) => { holding.current = isHeld; setInteraction(isHeld); }, [setInteraction]);
 
   const maxOffset = useMemo(() => {
     const now = new Date();
@@ -142,30 +145,65 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
     const months = first ? (now.getFullYear() - Number(first.slice(0, 4))) * 12 + now.getMonth() - (Number(first.slice(5, 7)) - 1) : 0;
     return Math.max(100, Math.ceil(months / range) + 2);
   }, [points, range]);
-  const periods = useMemo(() => Array.from({ length: maxOffset + 1 }, (_, index) => maxOffset - index), [maxOffset]);
   const chart = useMemo(() => buildChart(points, range, offset, Math.max(width, 1)), [points, range, offset, width]);
 
-  const scrollToOffset = (target: number) => {
-    if (target < 0 || target > maxOffset || target === offset) return;
-    setOffset(target);
-    listRef.current?.scrollToIndex({ index: maxOffset - target, animated: !reduceMotion });
-  };
-  const finishScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (width > 0) setOffset(Math.max(0, Math.min(maxOffset, maxOffset - Math.round(event.nativeEvent.contentOffset.x / width))));
-    setInteraction(false);
-  };
+  useLayoutEffect(() => {
+    offsetRef.current = offset;
+    slide.setValue(0);
+    animating.current = false;
+  }, [offset, range, width, slide]);
+
+  const settle = useCallback((direction: number, start = offsetRef.current) => {
+    if (animating.current) return;
+    const target = Math.max(0, Math.min(maxOffset, start + direction));
+    const distance = target === start ? 0 : (target > start ? -width : width);
+    animating.current = true;
+    const complete = () => {
+      if (target !== start) { offsetRef.current = target; setOffset(target); }
+      else { slide.setValue(0); animating.current = false; }
+      setInteraction(false);
+    };
+    if (reduceMotion || !width) { complete(); return; }
+    Animated.timing(slide, { toValue: distance, duration: 190, useNativeDriver: true }).start(({ finished }) => { if (finished) complete(); else { animating.current = false; setInteraction(false); } });
+  }, [maxOffset, reduceMotion, setInteraction, slide, width]);
+  // The responder callbacks read refs only when a touch event occurs.
+  // eslint-disable-next-line react-hooks/refs
+  const pan = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponder: (_, state) => !animating.current && !holding.current && Math.abs(state.dx) > 8 && Math.abs(state.dx) > Math.abs(state.dy) * 1.4,
+    onPanResponderGrant: () => { gesture.current = { offset: offsetRef.current, width }; setInteraction(true); },
+    onPanResponderMove: (_, state) => {
+      const { offset: start, width: size } = gesture.current;
+      const min = start < maxOffset ? -size : 0;
+      const max = start > 0 ? size : 0;
+      slide.setValue(Math.max(min, Math.min(max, state.dx)));
+    },
+    onPanResponderRelease: (_, state) => {
+      const threshold = Math.min(60, gesture.current.width * 0.18);
+      settle(Math.abs(state.dx) >= threshold ? (state.dx < 0 ? 1 : -1) : 0, gesture.current.offset);
+    },
+    onPanResponderTerminate: () => settle(0, gesture.current.offset),
+    onPanResponderTerminationRequest: () => false,
+  }), [maxOffset, setInteraction, settle, slide, width]);
 
   return <View style={{ gap: 12 }}>
     <View style={{ flexDirection: 'row', gap: 7 }} accessibilityRole="radiogroup" accessibilityLabel="Zakres wykresu ciężaru">
-      {RANGES.map((months) => <Pressable key={months} accessibilityRole="radio" accessibilityLabel={`${months} ${months === 3 ? 'miesiące' : 'miesięcy'}`} accessibilityState={{ checked: range === months }} onPress={() => { setHeld(false); setInteraction(false); setOffset(0); setRange(months); }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 42, borderRadius: 12, backgroundColor: range === months ? c.accent : c.surfaceRaised }}><Text style={{ color: range === months ? c.background : c.text, fontWeight: '700' }}>{months === 12 ? '1 rok' : `${months} mies.`}</Text></Pressable>)}
+      {RANGES.map((months) => <Pressable key={months} accessibilityRole="radio" accessibilityLabel={`${months} ${months === 3 ? 'miesiące' : 'miesięcy'}`} accessibilityState={{ checked: range === months }} onPress={() => { if (animating.current) return; setInteraction(false); offsetRef.current = 0; setOffset(0); setRange(months); }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 42, borderRadius: 12, backgroundColor: range === months ? c.accent : c.surfaceRaised }}><Text style={{ color: range === months ? c.background : c.text, fontWeight: '700' }}>{months === 12 ? '1 rok' : `${months} mies.`}</Text></Pressable>)}
     </View>
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Poprzednie ${range} miesięcy`} onPress={() => scrollToOffset(offset + 1)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised }}><Text style={{ color: c.text, fontSize: 24 }}>‹</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Poprzednie ${range} miesięcy`} disabled={offset >= maxOffset} onPress={() => settle(1)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised }}><Text style={{ color: c.text, fontSize: 24 }}>‹</Text></Pressable>
       <Text style={{ color: c.text, fontSize: 12, fontWeight: '600', textAlign: 'center', flex: 1 }} numberOfLines={1}>{chart.label}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Następne ${range} miesięcy`} accessibilityState={{ disabled: offset === 0 }} disabled={offset === 0} onPress={() => scrollToOffset(offset - 1)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised, opacity: offset === 0 ? 0.4 : 1 }}><Text style={{ color: c.text, fontSize: 24 }}>›</Text></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Następne ${range} miesięcy`} accessibilityState={{ disabled: offset === 0 }} disabled={offset === 0} onPress={() => settle(-1)} style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: c.surfaceRaised, opacity: offset === 0 ? 0.4 : 1 }}><Text style={{ color: c.text, fontSize: 24 }}>›</Text></Pressable>
     </View>
-    <View onLayout={(event) => { const next = Math.round(event.nativeEvent.layout.width); if (next !== width) setWidth(next); }} style={{ width: '100%', height: 48 + 12 + HEIGHT, overflow: 'hidden' }}>
-      {width > 0 ? <FlatList key={`${range}-${maxOffset}-${width}`} ref={listRef} style={{ width }} horizontal snapToInterval={width} snapToAlignment="start" decelerationRate="fast" bounces={false} showsHorizontalScrollIndicator={false} scrollEnabled={!held} data={periods} keyExtractor={(item) => String(item)} initialScrollIndex={maxOffset} getItemLayout={(_, index) => ({ length: width, offset: width * index, index })} renderItem={({ item }) => <WeightChartPage chart={buildChart(points, range, item, width)} width={width} exerciseName={exerciseName} interactive={item === offset} onHoldChange={onHoldChange} />} onScrollBeginDrag={() => setInteraction(true)} onScrollEndDrag={finishScroll} onMomentumScrollEnd={finishScroll} windowSize={5} initialNumToRender={2} maxToRenderPerBatch={3} /> : null}
+    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} style={{ width: '100%', height: 48 + 12 + HEIGHT, overflow: 'hidden' }} {...pan.panHandlers}>
+      {width > 0 ? <Animated.View style={{ width, height: 48 + 12 + HEIGHT, transform: [{ translateX: slide }] }}>
+        {[-1, 0, 1].map((delta) => {
+          const item = offset + delta;
+          if (item < 0 || item > maxOffset) return null;
+          return <View key={item} style={{ position: 'absolute', left: delta * width, top: 0, width, height: 48 + 12 + HEIGHT }}>
+            <WeightChartPage chart={buildChart(points, range, item, width)} width={width} exerciseName={exerciseName} interactive={delta === 0} onHoldChange={onHoldChange} />
+          </View>;
+        })}
+      </Animated.View> : null}
     </View>
   </View>;
 }
