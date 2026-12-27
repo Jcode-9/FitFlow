@@ -8,6 +8,7 @@ import { Action, Card, EmptyState, Field, Heading, Page, SectionTitle } from '@/
 import { useAppPalette } from '@/theme/app-theme-provider';
 import { getExercises, getLastExerciseEntry, getWorkout, getWorkoutTemplate, listTemplates, saveWorkout, type EntryMode, type Exercise } from '@/data/database';
 import { ExerciseVisual } from '@/components/exercise-visual';
+import { ExercisePickerButton, openExercisePicker } from '@/components/exercise-picker';
 
 type DraftSet = { weight: string; reps: string };
 type DraftExercise = { key: string; id?: number; name: string; guide_slug?: string | null; mode: EntryMode; note: string; previousNote: string | null; previousWeights: (number | null)[]; sets: DraftSet[] };
@@ -20,7 +21,7 @@ export default function WorkoutForm() {
   const c = useAppPalette();
   const db = useSQLiteContext(); const { id } = useLocalSearchParams<{ id?: string }>(); const { width: screenWidth } = useWindowDimensions();
   const scrollableRef = useAnimatedRef<Animated.ScrollView>();
-  const [library, setLibrary] = useState<Exercise[]>([]); const [search, setSearch] = useState('');
+  const [library, setLibrary] = useState<Exercise[]>([]);
   const [date, setDate] = useState(localDate); const [name, setName] = useState(() => defaultWorkoutName(localDate())); const [nameEdited, setNameEdited] = useState(false);
   const [note, setNote] = useState(''); const [drafts, setDrafts] = useState<DraftExercise[]>([]); const [customName, setCustomName] = useState(''); const [saving, setSaving] = useState(false);
   const [templates, setTemplates] = useState<{id:number;name:string;exercise_count:number}[]>([]); const [showTemplates, setShowTemplates] = useState(false);
@@ -46,7 +47,6 @@ export default function WorkoutForm() {
     if (drafts.some((draft) => draft.id === exercise.id)) return;
     const previous = await getLastExerciseEntry(db, exercise.id, id ? Number(id) : undefined).catch(() => null);
     setDrafts((current) => [...current, { key: `exercise-${exercise.id}`, id: exercise.id, name: exercise.name, guide_slug: exercise.guide_slug, mode: previous?.entry_mode ?? 'weight', note: '', previousNote: previous?.note ?? null, previousWeights: previous?.sets.map((set) => set.weight) ?? [], sets: blankSets() }]);
-    setSearch('');
   };
   const addCustom = () => {
     const value = customName.trim(); if (!value) return;
@@ -75,8 +75,6 @@ export default function WorkoutForm() {
     };
     if (drafts.length) Alert.alert('Zastąpić ćwiczenia?', `Wczytanie szablonu „${summary.name}” zastąpi listę ćwiczeń w tym treningu.`, [{ text: 'Anuluj', style: 'cancel' }, { text: 'Zastąp', style: 'destructive', onPress: () => { void load(); } }]); else await load();
   };
-  const searchResults = search.trim() ? library.filter((exercise) => exercise.name.toLocaleLowerCase('pl-PL').includes(search.trim().toLocaleLowerCase('pl-PL'))).slice(0, 12) : [];
-
   const save = async () => {
     const dateParts = date.match(/^(\d{4})-(\d{2})-(\d{2})$/); const parsedDate = dateParts ? new Date(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3])) : null;
     if (!parsedDate || parsedDate.getFullYear() !== Number(dateParts?.[1]) || parsedDate.getMonth() !== Number(dateParts?.[2]) - 1 || parsedDate.getDate() !== Number(dateParts?.[3])) return Alert.alert('Sprawdź datę', 'Wpisz prawidłową datę w formacie RRRR-MM-DD.');
@@ -97,11 +95,7 @@ export default function WorkoutForm() {
     {!id ? <View style={{ gap: 8 }}><Action label={showTemplates ? 'Ukryj szablony' : 'Wczytaj szablon treningu'} secondary onPress={() => setShowTemplates((value) => !value)} />{showTemplates ? templates.length ? templates.map((template) => <Pressable key={template.id} accessibilityRole="button" onPress={() => { void applyTemplate(template); }}><Card style={{ padding: 14 }}><Text style={{ color: c.text, fontWeight: '700' }}>{template.name}</Text><Text style={{ color: c.muted }}>{template.exercise_count} ćwiczeń</Text></Card></Pressable>) : <EmptyState title="Brak szablonów" body="Utwórz szablon na ekranie głównym." /> : null}</View> : null}
     <View style={{ gap: 10 }}>
       <SectionTitle title="Dodaj ćwiczenie" />
-      <Field label="Szukaj ćwiczeń" value={search} onChangeText={setSearch} placeholder="np. przysiad, wyciskanie…" returnKeyType="search" />
-      {!search.trim() ? <Text style={{ color: c.muted, lineHeight: 20 }}>Wpisz nazwę, aby znaleźć ćwiczenie na liście.</Text> : searchResults.length ? searchResults.map((exercise) => {
-        const selected = drafts.some((item) => item.id === exercise.id);
-        return <Card key={exercise.id} style={{ padding: 10, borderColor: selected ? c.accent : c.border }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}><ExerciseVisual slug={exercise.guide_slug} name={exercise.name} /><Pressable style={{ flex: 1, minHeight: 58, justifyContent: 'center' }} accessibilityRole="button" accessibilityLabel={`Dodaj ćwiczenie ${exercise.name}`} accessibilityState={{ selected, disabled: selected }} onPress={() => { void addExercise(exercise); }} disabled={selected}><Text style={{ color: selected ? c.accent : c.text, fontWeight: '600' }}>{selected ? '✓  ' : '+  '}{exercise.name}</Text>{exercise.primary_muscle ? <Text style={{ color: c.muted, fontSize: 12, marginTop: 4 }}>{exercise.primary_muscle.name}</Text> : null}</Pressable></View></Card>;
-      }) : <EmptyState title="Brak wyników" body="Sprawdź pisownię albo dodaj własne ćwiczenie poniżej." />}
+      <ExercisePickerButton onPress={() => openExercisePicker({ onSelect: (exercise) => { void addExercise(exercise); }, excludedIds: drafts.flatMap((item) => item.id === undefined ? [] : [item.id]) })} />
       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}><Field label="Własne ćwiczenie" value={customName} onChangeText={setCustomName} placeholder="np. Wznosy bokiem" style={{ flex: 1 }} returnKeyType="done" onSubmitEditing={addCustom} /><Action label="Dodaj" secondary onPress={addCustom} /></View>
     </View>
     {drafts.length ? <View style={{ gap: 8, alignSelf: 'stretch', width: exerciseCardWidth }}>

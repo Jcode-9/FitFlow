@@ -2,11 +2,12 @@ import { memo, useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Card, EmptyState, Field, Heading, Page, SectionTitle } from '@/components/ui/primitives';
+import { Card, EmptyState, Heading, Page, SectionTitle } from '@/components/ui/primitives';
 import { MonthCalendar, MonthSnapshot, MuscleWorkloadCard } from '@/components/progress/monthly';
 import { useAppPalette } from '@/theme/app-theme-provider';
 import { getExercises, getMonthProgress, type Exercise, type MonthProgress } from '@/data/database';
 import { ExerciseVisual } from '@/components/exercise-visual';
+import { ExercisePickerButton, openExercisePicker, normalizeExerciseSearch } from '@/components/exercise-picker';
 import { ExerciseWeightChart } from '@/components/progress/exercise-weight-chart';
 
 type ExerciseStat = { id: number; name: string; sessions?: number; best_load?: number; best_reps?: number; date?: string };
@@ -22,8 +23,7 @@ const pinnedExerciseMatchers = [
   { label: 'Przysiad ze sztangą na plecach', matches: ['przysiad ze sztanga na plecach', 'przysiad ze sztanga'] },
   { label: 'Martwy ciąg', matches: ['martwy ciag'] },
 ];
-const normalized = (value: string) => value.toLocaleLowerCase('pl-PL').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const isPinnedExercise = (name: string) => pinnedExerciseMatchers.findIndex((pinned) => pinned.matches.some((candidate) => normalized(name) === candidate)) >= 0;
+const normalized = normalizeExerciseSearch;
 function ExerciseOption({ item, label, selected, onPress }: { item: Pick<ExerciseStat, 'id' | 'name'>; label?: string; selected: boolean; onPress: () => void }) {
   const c = useAppPalette();
   return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={{ overflow: 'hidden', backgroundColor: selected ? c.accent : c.surfaceRaised, borderRadius: 20, paddingVertical: 10, paddingHorizontal: 14 }}><Text style={{ color: selected ? c.background : c.text, fontWeight: '600' }}>{label ?? item.name}</Text></Pressable>;
@@ -31,7 +31,7 @@ function ExerciseOption({ item, label, selected, onPress }: { item: Pick<Exercis
 
 export default function ProgressScreen() {
   const c = useAppPalette();
-  const db = useSQLiteContext(); const [monthly, setMonthly] = useState<MonthProgress | null>(null); const [stats, setStats] = useState<ExerciseStat[]>([]); const [pointsByExercise, setPointsByExercise] = useState<Record<number, Point[]>>({}); const [library, setLibrary] = useState<Exercise[]>([]); const [selected, setSelected] = useState<number | null>(null); const [monthError, setMonthError] = useState(false); const [exerciseSearch, setExerciseSearch] = useState(''); const [chartInteracting, setChartInteracting] = useState(false);
+  const db = useSQLiteContext(); const [monthly, setMonthly] = useState<MonthProgress | null>(null); const [stats, setStats] = useState<ExerciseStat[]>([]); const [pointsByExercise, setPointsByExercise] = useState<Record<number, Point[]>>({}); const [library, setLibrary] = useState<Exercise[]>([]); const [selected, setSelected] = useState<number | null>(null); const [monthError, setMonthError] = useState(false); const [chartInteracting, setChartInteracting] = useState(false);
   useFocusEffect(useCallback(() => {
     let active = true; const { year, month } = getCurrentMonth();
     getMonthProgress(db, year, month).then((value) => { if (active) { setMonthly(value); setMonthError(false); } }).catch(() => active && setMonthError(true));
@@ -54,7 +54,7 @@ export default function ProgressScreen() {
     return () => { active = false; };
   }, [db]));
   const points = selected === null ? [] : pointsByExercise[selected] ?? [];
-  const current = stats.find((item) => item.id === selected);
+  const current = stats.find((item) => item.id === selected) ?? library.find((item) => item.id === selected);
   const { year, month } = getCurrentMonth(); const heading = monthLabel(year, month);
 
   return <Page scrollEnabled={!chartInteracting}><Heading eyebrow="Analiza" title="Małe kroki. Siła." subtitle="Zobacz regularność treningów i rozkład pracy mięśni." />
@@ -76,11 +76,7 @@ export default function ProgressScreen() {
           return item ? <ExerciseOption key={item.id} item={item} label={pinned.label} selected={item.id === selected} onPress={() => setSelected(item.id)} /> : null;
           })}
         </ScrollView>
-        <Field label="Szukaj pozostałych ćwiczeń" value={exerciseSearch} onChangeText={setExerciseSearch} placeholder="np. wiosłowanie, wyciskanie…" returnKeyType="search" />
-        {exerciseSearch.trim() ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-          {library.filter((item) => !isPinnedExercise(item.name) && normalized(item.name).includes(normalized(exerciseSearch.trim()))).slice(0, 20).map((item) => <ExerciseOption key={item.id} item={item} selected={item.id === selected} onPress={() => setSelected(item.id)} />)}
-          {!library.some((item) => !isPinnedExercise(item.name) && normalized(item.name).includes(normalized(exerciseSearch.trim()))) ? <Text style={{ color: c.muted, fontSize: 12 }}>Nie znaleziono takiego ćwiczenia.</Text> : null}
-        </ScrollView> : <Text style={{ color: c.muted, fontSize: 12 }}>Zacznij wpisywać nazwę ćwiczenia.</Text>}
+        <ExercisePickerButton label="Wyszukaj inne ćwiczenie" onPress={() => openExercisePicker({ onSelect: (exercise) => setSelected(exercise.id) })} />
       </View>
       {current ? <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
