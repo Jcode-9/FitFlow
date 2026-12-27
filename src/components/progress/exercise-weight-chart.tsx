@@ -76,7 +76,7 @@ const WeightChartPage = memo(function WeightChartPage({ chart, width, exerciseNa
 
   return <View style={{ width, gap: 12 }} importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}>
     <View style={{ minHeight: 48, justifyContent: 'center' }}>
-      {active ? <View style={{ position: 'absolute', left: Math.max(0, Math.min(width - 116, active.x - 58)), width: 116, minHeight: 44, borderRadius: 10, backgroundColor: c.accent, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5 }}><Text style={{ color: c.background, fontWeight: '800', fontSize: 13 }}>{formatWeight(active.weight)} kg</Text><Text style={{ color: c.background, fontSize: 10 }}>{formatDate(active.date)}</Text></View> : <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Przytrzymaj punkt: ciężar. Przesuń w lewo: starsze · w prawo: nowsze.</Text>}
+      {active ? <View style={{ position: 'absolute', left: Math.max(0, Math.min(width - 116, active.x - 58)), width: 116, minHeight: 44, borderRadius: 10, backgroundColor: c.accent, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 5 }}><Text style={{ color: c.background, fontWeight: '800', fontSize: 13 }}>{formatWeight(active.weight)} kg</Text><Text style={{ color: c.background, fontSize: 10 }}>{formatDate(active.date)}</Text></View> : <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>Przytrzymaj punkt: ciężar. Przesuń w prawo: starsze · w lewo: nowsze.</Text>}
     </View>
     <View style={{ width, height: HEIGHT }} accessible={interactive && chart.plotted.length > 0} accessibilityRole={interactive && chart.plotted.length ? 'adjustable' : undefined} accessibilityLabel={interactive && chart.plotted.length ? `Wykres ciężaru: ${exerciseName}. ${chart.label}. ${chart.workoutCount} treningów. ${active ? `${formatDate(active.date)}: ${formatWeight(active.weight)} kg` : 'Przytrzymaj punkt i przesuwaj palcem, aby sprawdzić ciężar. Przesuń w prawo, aby zobaczyć starszy okres; w lewo, aby wrócić do nowszego.'}` : undefined} accessibilityActions={interactive && chart.plotted.length ? [{ name: 'increment', label: 'Następny punkt' }, { name: 'decrement', label: 'Poprzedni punkt' }] : undefined} onAccessibilityAction={(event) => { const delta = event.nativeEvent.actionName === 'increment' ? 1 : -1; setActiveIndex((value) => Math.min(chart.plotted.length - 1, Math.max(0, (value ?? (delta > 0 ? -1 : chart.plotted.length)) + delta))); }}>
       {chart.plotted.length && chart.scale ? <Svg width={width} height={HEIGHT}>
@@ -156,7 +156,7 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
   const settle = useCallback((direction: number, start = offsetRef.current) => {
     if (animating.current) return;
     const target = Math.max(0, Math.min(maxOffset, start + direction));
-    const distance = target === start ? 0 : (target > start ? -width : width);
+    const distance = target === start ? 0 : (target > start ? width : -width);
     animating.current = true;
     const complete = () => {
       if (target !== start) { offsetRef.current = target; setOffset(target); }
@@ -173,13 +173,13 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
     onPanResponderGrant: () => { gesture.current = { offset: offsetRef.current, width }; setInteraction(true); },
     onPanResponderMove: (_, state) => {
       const { offset: start, width: size } = gesture.current;
-      const min = start < maxOffset ? -size : 0;
-      const max = start > 0 ? size : 0;
+      const min = start > 0 ? -size : 0;
+      const max = start < maxOffset ? size : 0;
       slide.setValue(Math.max(min, Math.min(max, state.dx)));
     },
     onPanResponderRelease: (_, state) => {
       const threshold = Math.min(60, gesture.current.width * 0.18);
-      settle(Math.abs(state.dx) >= threshold ? (state.dx < 0 ? 1 : -1) : 0, gesture.current.offset);
+      settle(Math.abs(state.dx) >= threshold ? (state.dx > 0 ? 1 : -1) : 0, gesture.current.offset);
     },
     onPanResponderTerminate: () => settle(0, gesture.current.offset),
     onPanResponderTerminationRequest: () => false,
@@ -199,7 +199,7 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
         {[-1, 0, 1].map((delta) => {
           const item = offset + delta;
           if (item < 0 || item > maxOffset) return null;
-          return <View key={item} style={{ position: 'absolute', left: delta * width, top: 0, width, height: 48 + 12 + HEIGHT }}>
+          return <View key={item} style={{ position: 'absolute', left: -delta * width, top: 0, width, height: 48 + 12 + HEIGHT }}>
             <WeightChartPage chart={buildChart(points, range, item, width)} width={width} exerciseName={exerciseName} interactive={delta === 0} onHoldChange={onHoldChange} />
           </View>;
         })}
