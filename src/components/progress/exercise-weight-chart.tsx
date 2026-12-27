@@ -172,7 +172,7 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
   // The responder callbacks read refs only when a touch event occurs.
   // eslint-disable-next-line react-hooks/refs
   const pan = useMemo(() => PanResponder.create({
-    onMoveShouldSetPanResponder: (_, state) => !animating.current && !holding.current && Math.abs(state.dx) > 8 && Math.abs(state.dx) > Math.abs(state.dy) * 1.4,
+    onMoveShouldSetPanResponder: (_, state) => !animating.current && !holding.current && Math.abs(state.dx) > 4 && Math.abs(state.dx) > Math.abs(state.dy) * 1.25,
     onPanResponderGrant: () => { gesture.current = { offset: offsetRef.current, width }; setInteraction(true); },
     onPanResponderMove: (_, state) => {
       const { offset: start, width: size } = gesture.current;
@@ -182,7 +182,7 @@ export function ExerciseWeightChart({ exerciseName, points, onInteractionChange 
       slide.setValue(slidePosition.current);
     },
     onPanResponderRelease: (_, state) => {
-      const threshold = Math.min(60, gesture.current.width * 0.18);
+      const threshold = Math.min(20, gesture.current.width * 0.07);
       settle(Math.abs(state.dx) >= threshold ? (state.dx > 0 ? 1 : -1) : 0, gesture.current.offset);
     },
     onPanResponderTerminate: () => settle(0, gesture.current.offset),
