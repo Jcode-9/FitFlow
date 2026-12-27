@@ -54,3 +54,7 @@ example
 .vscode/
 .expo/
 
+
+# Android Studio local project settings
+.idea/
+/FitFlow/
