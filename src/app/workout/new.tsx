@@ -4,11 +4,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { Alert, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedRef } from 'react-native-reanimated';
 import Sortable from 'react-native-sortables';
-import { Action, Card, EmptyState, Field, Heading, Page, SectionTitle } from '@/components/ui/primitives';
+import { Action, Card, Field, Heading, Page, SectionTitle } from '@/components/ui/primitives';
 import { useAppPalette } from '@/theme/app-theme-provider';
-import { getExercises, getLastExerciseEntry, getWorkout, getWorkoutTemplate, listTemplates, saveWorkout, type EntryMode, type Exercise } from '@/data/database';
+import { getExercises, getLastExerciseEntry, getWorkout, getWorkoutTemplate, saveWorkout, type EntryMode, type Exercise } from '@/data/database';
 import { ExerciseVisual } from '@/components/exercise-visual';
 import { ExercisePickerButton, openExercisePicker } from '@/components/exercise-picker';
+import { openTemplatePicker } from '@/components/template-picker';
 
 type DraftSet = { weight: string; reps: string };
 type DraftExercise = { key: string; id?: number; name: string; guide_slug?: string | null; mode: EntryMode; note: string; previousNote: string | null; previousWeights: (number | null)[]; sets: DraftSet[] };
@@ -24,13 +25,11 @@ export default function WorkoutForm() {
   const [library, setLibrary] = useState<Exercise[]>([]);
   const [date, setDate] = useState(localDate); const [name, setName] = useState(() => defaultWorkoutName(localDate())); const [nameEdited, setNameEdited] = useState(false);
   const [note, setNote] = useState(''); const [drafts, setDrafts] = useState<DraftExercise[]>([]); const [customName, setCustomName] = useState(''); const [saving, setSaving] = useState(false);
-  const [templates, setTemplates] = useState<{id:number;name:string;exercise_count:number}[]>([]); const [showTemplates, setShowTemplates] = useState(false);
   const exerciseCardWidth = Math.max(screenWidth - 44, 0);
 
   useEffect(() => {
     let active = true;
     getExercises(db).then((items) => active && setLibrary(items)).catch(() => Alert.alert('Błąd', 'Nie udało się wczytać ćwiczeń.'));
-    if (!id) listTemplates(db).then((items) => active && setTemplates(items)).catch(() => undefined);
     if (id) getWorkout(db, Number(id)).then(async (workout) => {
       if (!active || !workout) return;
       setDate(workout.performed_at); setName(workout.name); setNameEdited(workout.name !== defaultWorkoutName(workout.performed_at)); setNote(workout.note ?? '');
@@ -71,7 +70,7 @@ export default function WorkoutForm() {
         const previous = exercise.id ? await getLastExerciseEntry(db, exercise.id).catch(() => null) : null;
         return { key: `template-${newDraftKey()}`, id: exercise.id, name: exercise.name, guide_slug: exercise.guide_slug, mode: exercise.entry_mode, note: '', previousNote: previous?.note ?? null, previousWeights: previous?.sets.map((set) => set.weight) ?? [], sets: blankSets(exercise.set_count) };
       }));
-      setDrafts(next); setShowTemplates(false);
+      setDrafts(next);
     };
     if (drafts.length) Alert.alert('Zastąpić ćwiczenia?', `Wczytanie szablonu „${summary.name}” zastąpi listę ćwiczeń w tym treningu.`, [{ text: 'Anuluj', style: 'cancel' }, { text: 'Zastąp', style: 'destructive', onPress: () => { void load(); } }]); else await load();
   };
@@ -92,7 +91,7 @@ export default function WorkoutForm() {
     <Heading eyebrow={id ? 'Edycja' : 'Nowy trening'} title={id ? 'Popraw zapis.' : 'Zaczynamy.'} subtitle="Uzupełnij nazwę, datę, ćwiczenia i serie." />
     <Field label="Nazwa treningu" value={name} onChangeText={(value) => { setName(value); setNameEdited(value.trim() !== defaultWorkoutName(date)); }} placeholder={defaultWorkoutName(date)} returnKeyType="done" />
     <Field label="Data · RRRR-MM-DD" value={date} onChangeText={(value) => { setDate(value); if (!nameEdited) setName(defaultWorkoutName(value)); }} placeholder="2026-11-09" keyboardType="numbers-and-punctuation" />
-    {!id ? <View style={{ gap: 8 }}><Action label={showTemplates ? 'Ukryj szablony' : 'Wczytaj szablon treningu'} secondary onPress={() => setShowTemplates((value) => !value)} />{showTemplates ? templates.length ? templates.map((template) => <Pressable key={template.id} accessibilityRole="button" onPress={() => { void applyTemplate(template); }}><Card style={{ padding: 14 }}><Text style={{ color: c.text, fontWeight: '700' }}>{template.name}</Text><Text style={{ color: c.muted }}>{template.exercise_count} ćwiczeń</Text></Card></Pressable>) : <EmptyState title="Brak szablonów" body="Utwórz szablon na ekranie głównym." /> : null}</View> : null}
+    {!id ? <Action label="Wczytaj szablon treningu" secondary onPress={() => openTemplatePicker((template) => { void applyTemplate(template); })} /> : null}
     <View style={{ gap: 10 }}>
       <SectionTitle title="Dodaj ćwiczenie" />
       <ExercisePickerButton onPress={() => openExercisePicker({ onSelect: (exercise) => { void addExercise(exercise); }, excludedIds: drafts.flatMap((item) => item.id === undefined ? [] : [item.id]) })} />

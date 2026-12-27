@@ -168,6 +168,7 @@ function AppNavigation() {
       <Stack.Screen name="templates" options={{ headerShown: true, title: 'Szablony treningów' }} />
       <Stack.Screen name="template-edit" options={{ headerShown: true, title: 'Edytuj szablon' }} />
       <Stack.Screen name="exercise-picker" options={{ presentation: 'modal', headerShown: true, title: 'Wybierz ćwiczenie' }} />
+      <Stack.Screen name="template-picker" options={{ presentation: 'modal', headerShown: true, title: 'Wybierz szablon' }} />
       <Stack.Screen name="measurements" options={{ headerShown: true, title: 'Pomiary' }} />
     </Stack>
   </ThemeProvider>;

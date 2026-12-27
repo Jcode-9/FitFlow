@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -10,6 +10,7 @@ import { useAppPalette } from '@/theme/app-theme-provider';
 
 export default function ExercisePickerScreen() {
   const c = useAppPalette();
+  const { fontScale } = useWindowDimensions();
   const db = useSQLiteContext();
   const [request] = useState(getExercisePickerRequest);
   const [query, setQuery] = useState('');
@@ -49,11 +50,11 @@ export default function ExercisePickerScreen() {
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 8 }}
         ListEmptyComponent={<Text style={{ color: c.muted, paddingVertical: 16 }}>Brak pasujących ćwiczeń.</Text>}
         renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={item.name} onPress={() => select(item)}
-          style={({ pressed }) => ({ padding: 10, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, opacity: pressed ? 0.75 : 1 })}>
+          style={({ pressed }) => ({ paddingHorizontal: 10, height: Math.max(80, 68 * fontScale + 20), flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, opacity: pressed ? 0.75 : 1 })}>
           <ExercisePoster slug={item.guide_slug} />
           <View style={{ flex: 1, gap: 3 }}>
-            <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{item.name}</Text>
-            {item.primary_muscle ? <Text style={{ color: c.muted, fontSize: 13 }}>{item.primary_muscle.name}</Text> : null}
+            <Text numberOfLines={2} style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{item.name}</Text>
+            {item.primary_muscle ? <Text numberOfLines={1} style={{ color: c.muted, fontSize: 13 }}>{item.primary_muscle.name}</Text> : null}
           </View>
         </Pressable>} />}
   </SafeAreaView>;
