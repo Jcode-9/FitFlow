@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { getExercises, type Exercise } from '@/data/database';
 import { clearExercisePickerRequest, getExercisePickerRequest, normalizeExerciseSearch } from '@/components/exercise-picker';
+import { ExercisePoster } from '@/components/exercise-visual';
 import { useAppPalette } from '@/theme/app-theme-provider';
 
 export default function ExercisePickerScreen() {
@@ -48,9 +49,12 @@ export default function ExercisePickerScreen() {
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16, gap: 8 }}
         ListEmptyComponent={<Text style={{ color: c.muted, paddingVertical: 16 }}>Brak pasujących ćwiczeń.</Text>}
         renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={item.name} onPress={() => select(item)}
-          style={({ pressed }) => ({ padding: 14, minHeight: 58, justifyContent: 'center', gap: 3, borderRadius: 14, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, opacity: pressed ? 0.75 : 1 })}>
-          <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{item.name}</Text>
-          {item.primary_muscle ? <Text style={{ color: c.muted, fontSize: 13 }}>{item.primary_muscle.name}</Text> : null}
+          style={({ pressed }) => ({ padding: 10, minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 14, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, opacity: pressed ? 0.75 : 1 })}>
+          <ExercisePoster slug={item.guide_slug} />
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{ color: c.text, fontSize: 16, fontWeight: '700' }}>{item.name}</Text>
+            {item.primary_muscle ? <Text style={{ color: c.muted, fontSize: 13 }}>{item.primary_muscle.name}</Text> : null}
+          </View>
         </Pressable>} />}
   </SafeAreaView>;
 }
